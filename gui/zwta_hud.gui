@@ -12,92 +12,119 @@ widget = {
 		direction = vertical
 		ignoreinvisible = yes
 
-	# ---- zwta: boot worker: adds the "Tax Offices" journal entry once (journal entries are not
-	# active by themselves). Exists only while the player lacks it.
-	flowcontainer = {
-		datamodel = "[DataModelRepeatedItem(Select_int32(GetScriptedGui('zwta_boot').IsValid(GuiScope.SetRoot(GetPlayer.MakeScope).End), '(int32)1', '(int32)0'))]"
-		item = {
-			widget = {
-				size = { 1 1 }
-				state = {
-					name = zwta_boot_go
-					trigger_on_create = yes
-					duration = 0.5
-					on_finish = "[GetScriptedGui('zwta_boot').Execute(GuiScope.SetRoot(GetPlayer.MakeScope).End)]"
-				}
-			}
-		}
-	}
-
-	# ---- zwta: Smart Tax Administration workers (invisible, 1x1) ----
-	# Exist only while the player variable zwta_scan is set (from the monthly pulse or "Check now"
-	# until zwta_close, 3 real seconds). Only one instance of this type is visible at a time.
-	flowcontainer = {
-		direction = vertical
-		ignoreinvisible = yes
-		datamodel = "[DataModelRepeatedItem(Select_int32(GetPlayer.MakeScope.Var('zwta_scan').IsSet, '(int32)1', '(int32)0'))]"
-		item = {
-			flowcontainer = {
-				direction = vertical
-				ignoreinvisible = yes
-
-				# close: decide after 3 real seconds
+		# ---- zwta: boot worker: adds the "Tax Offices" journal entry once (journal entries are not
+		# active by themselves). Exists only while the player lacks it.
+		flowcontainer = {
+			datamodel = "[DataModelRepeatedItem(Select_int32(GetScriptedGui('zwta_boot').IsValid(GuiScope.SetRoot(GetPlayer.MakeScope).End), '(int32)1', '(int32)0'))]"
+			item = {
 				widget = {
 					size = { 1 1 }
 					state = {
-						name = zwta_close_go
+						name = zwta_boot_go
 						trigger_on_create = yes
-						duration = 3
-						on_finish = "[GetScriptedGui('zwta_close').Execute(GuiScope.SetRoot(GetPlayer.MakeScope).End)]"
+						duration = 0.5
+						on_finish = "[GetScriptedGui('zwta_boot').Execute(GuiScope.SetRoot(GetPlayer.MakeScope).End)]"
 					}
 				}
+			}
+		}
 
+		# ---- zwta: Smart Tax Administration workers (invisible, 1x1) ----
+		# Exist only while the player variable zwta_scan is set (from the monthly pulse or "Check now"
+		# until zwta_close, 3 real seconds). Only one instance of this type is visible at a time.
+		flowcontainer = {
+			direction = vertical
+			ignoreinvisible = yes
+			datamodel = "[DataModelRepeatedItem(Select_int32(GetPlayer.MakeScope.Var('zwta_scan').IsSet, '(int32)1', '(int32)0'))]"
+			item = {
 				flowcontainer = {
 					direction = vertical
 					ignoreinvisible = yes
-					datamodel = "[AccessPlayer.AccessStates]"
-					item = {
-						flowcontainer = {
-							direction = vertical
-							ignoreinvisible = yes
 
-							# taxes of a state that is short of capacity
+					# close: decide after 3 real seconds
+					widget = {
+						size = { 1 1 }
+						state = {
+							name = zwta_close_go
+							trigger_on_create = yes
+							duration = 3
+							on_finish = "[GetScriptedGui('zwta_close').Execute(GuiScope.SetRoot(GetPlayer.MakeScope).AddScope('tot', MakeScopeValue(GetPlayer.GetUnrealizedTaxesFromUncollected)).End)]"
+						}
+					}
+
+					# second source (v0.1.4): the Budget panel's own list of states with unrealized taxes.
+					# The state-list read returned 0 uncollected for Tohoku/Kanto for months while the
+					# budget tooltip showed 20.6K / 8.07K; this list is what the game's panel reads.
+					flowcontainer = {
+						direction = vertical
+						ignoreinvisible = yes
+						datamodel = "[AccessPlayer.AccessUnrealizedTaxStates]"
+						item = {
 							flowcontainer = {
 								direction = vertical
-								datamodel = "[DataModelRepeatedItem(Select_int32(And(GreaterThan_CFixedPoint(State.CalcTaxCapacityUsage, State.CalcTaxCapacity), Not(State.MakeScope.Var('zwta_rep').IsSet)), '(int32)1', '(int32)0'))]"
+								datamodel = "[DataModelRepeatedItem(Select_int32(Not(State.MakeScope.Var('zwta_rep2').IsSet), '(int32)1', '(int32)0'))]"
 								item = {
 									widget = {
 										size = { 1 1 }
 										state = {
-											name = zwta_rep_go
+											name = zwta_rep2_go
 											trigger_on_create = yes
 											duration = 0.05
-											on_finish = "[GetScriptedGui('zwta_rep').Execute(GuiScope.SetRoot(State.MakeScope).AddScope('unc', MakeScopeValue(State.GetUncollectedTaxAmount)).AddScope('wst', MakeScopeValue(State.GetTaxWasteAmount)).AddScope('rev', MakeScopeValue(State.GetTaxationRevenue)).AddScope('cap', MakeScopeValue(State.CalcTaxCapacity)).AddScope('use', MakeScopeValue(State.CalcTaxCapacityUsage)).End)]"
+											on_finish = "[GetScriptedGui('zwta_rep2').Execute(GuiScope.SetRoot(State.MakeScope).AddScope('unc', MakeScopeValue(State.GetUncollectedTaxAmount)).AddScope('wst', MakeScopeValue(State.GetTaxWasteAmount)).AddScope('tcm', MakeScopeValue(State.GetTaxCollectionMult)).End)]"
 										}
 									}
 								}
 							}
+						}
+					}
 
-							# the state's admin building (any state, for the country average cost)
+					flowcontainer = {
+						direction = vertical
+						ignoreinvisible = yes
+						datamodel = "[AccessPlayer.AccessStates]"
+						item = {
 							flowcontainer = {
 								direction = vertical
-								datamodel = "[DataModelRepeatedItem(Select_int32(Not(State.MakeScope.Var('zwta_arep').IsSet), '(int32)1', '(int32)0'))]"
-								item = {
-									flowcontainer = {
-										direction = vertical
-										datamodel = "[State.GetBuildingsWithGovernmentExpenses]"
-										item = {
-											flowcontainer = {
-												direction = vertical
-												datamodel = "[DataModelRepeatedItem(Select_int32(ObjectsEqual(Building.GetBuildingType, GetBuildingType('building_government_administration').Self), '(int32)1', '(int32)0'))]"
-												item = {
-													widget = {
-														size = { 1 1 }
-														state = {
-															name = zwta_arep_go
-															trigger_on_create = yes
-															duration = 0.05
-															on_finish = "[GetScriptedGui('zwta_arep').Execute(GuiScope.SetRoot(Building.GetState.MakeScope).AddScope('ax', MakeScopeValue(Building.GetGovernmentExpenses)).AddScope('atx', MakeScopeValue(Building.GetTaxationRevenue)).End)]"
+								ignoreinvisible = yes
+
+								# taxes of a state that is short of capacity
+								flowcontainer = {
+									direction = vertical
+									datamodel = "[DataModelRepeatedItem(Select_int32(And(GreaterThan_CFixedPoint(State.CalcTaxCapacityUsage, State.CalcTaxCapacity), Not(State.MakeScope.Var('zwta_rep').IsSet)), '(int32)1', '(int32)0'))]"
+									item = {
+										widget = {
+											size = { 1 1 }
+											state = {
+												name = zwta_rep_go
+												trigger_on_create = yes
+												duration = 0.05
+												on_finish = "[GetScriptedGui('zwta_rep').Execute(GuiScope.SetRoot(State.MakeScope).AddScope('unc', MakeScopeValue(State.GetUncollectedTaxAmount)).AddScope('wst', MakeScopeValue(State.GetTaxWasteAmount)).AddScope('rev', MakeScopeValue(State.GetTaxationRevenue)).AddScope('cap', MakeScopeValue(State.CalcTaxCapacity)).AddScope('use', MakeScopeValue(State.CalcTaxCapacityUsage)).AddScope('tcm', MakeScopeValue(State.GetTaxCollectionMult)).End)]"
+											}
+										}
+									}
+								}
+
+								# the state's admin building (any state, for the country average cost)
+								flowcontainer = {
+									direction = vertical
+									datamodel = "[DataModelRepeatedItem(Select_int32(Not(State.MakeScope.Var('zwta_arep').IsSet), '(int32)1', '(int32)0'))]"
+									item = {
+										flowcontainer = {
+											direction = vertical
+											datamodel = "[State.GetBuildingsWithGovernmentExpenses]"
+											item = {
+												flowcontainer = {
+													direction = vertical
+													datamodel = "[DataModelRepeatedItem(Select_int32(ObjectsEqual(Building.GetBuildingType, GetBuildingType('building_government_administration').Self), '(int32)1', '(int32)0'))]"
+													item = {
+														widget = {
+															size = { 1 1 }
+															state = {
+																name = zwta_arep_go
+																trigger_on_create = yes
+																duration = 0.05
+																on_finish = "[GetScriptedGui('zwta_arep').Execute(GuiScope.SetRoot(Building.GetState.MakeScope).AddScope('ax', MakeScopeValue(Building.GetGovernmentExpenses)).AddScope('atx', MakeScopeValue(Building.GetTaxationRevenue)).End)]"
+															}
 														}
 													}
 												}
@@ -111,7 +138,5 @@ widget = {
 				}
 			}
 		}
-	}
-
 	}
 }

@@ -11,7 +11,7 @@ flowcontainer = {
 	textbox = {
 		autoresize = yes
 		align = nobaseline
-		raw_text = "#header Tax Offices#!  #grey v0.1.3 5 Dec 21:15#!"
+		raw_text = "#header Tax Offices#!  #grey v0.1.4 5 Dec 19:50#!"
 	}
 	flowcontainer = {
 		direction = horizontal
@@ -180,7 +180,7 @@ flowcontainer = {
 					max_width = 470
 					align = nobaseline
 					tooltip = "zwta_tt_state"
-					visible = "[GreaterThan_CFixedPoint(State.MakeScope.Var('zwta_net').GetValue, '(CFixedPoint)0')]"
+					visible = "[And(GreaterThan_CFixedPoint(State.MakeScope.Var('zwta_net').GetValue, '(CFixedPoint)0'), Not(EqualTo_CFixedPoint(State.MakeScope.Var('zwta_why').GetValue, '(CFixedPoint)8')))]"
 					raw_text = "[State.GetName]: one more level brings back @money!#v [State.MakeScope.Var('zwta_g1').GetValue|0]#! a week, costs @money![State.MakeScope.Var('zwta_cost').GetValue|0]. #G Gains @money![State.MakeScope.Var('zwta_net').GetValue|0] a week#!"
 				}
 				textbox = {
@@ -189,8 +189,17 @@ flowcontainer = {
 					max_width = 470
 					align = nobaseline
 					tooltip = "zwta_tt_state"
-					visible = "[Not(GreaterThan_CFixedPoint(State.MakeScope.Var('zwta_net').GetValue, '(CFixedPoint)0'))]"
+					visible = "[And(Not(GreaterThan_CFixedPoint(State.MakeScope.Var('zwta_net').GetValue, '(CFixedPoint)0')), Not(EqualTo_CFixedPoint(State.MakeScope.Var('zwta_why').GetValue, '(CFixedPoint)8')))]"
 					raw_text = "[State.GetName]: one more level brings back @money!#v [State.MakeScope.Var('zwta_g1').GetValue|0]#! a week, costs @money![State.MakeScope.Var('zwta_cost').GetValue|0]. #R Loses @money![Negate(State.MakeScope.Var('zwta_net').GetValue)|0] a week#!"
+				}
+				textbox = {
+					autoresize = yes
+					multiline = yes
+					max_width = 470
+					align = nobaseline
+					tooltip = "zwta_tt_state"
+					visible = "[EqualTo_CFixedPoint(State.MakeScope.Var('zwta_why').GetValue, '(CFixedPoint)8')]"
+					raw_text = "[State.GetName]: #Y no tax figure from the game yet#! (tax collection [State.MakeScope.Var('zwta_tcm').GetValue|%0]). Not judged; checked again next month."
 				}
 				textbox = {
 					autoresize = yes

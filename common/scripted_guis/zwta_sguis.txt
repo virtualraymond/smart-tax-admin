@@ -18,8 +18,31 @@ zwta_rep = {
 			set_variable = { name = zwta_rev value = scope:rev }
 			set_variable = { name = zwta_cap value = scope:cap }
 			set_variable = { name = zwta_use value = scope:use }
+			set_variable = { name = zwta_tcm value = scope:tcm }
 			set_variable = { name = zwta_rep value = 1 }
 			owner = { change_variable = { name = zwta_nrep add = 1 } }
+		}
+	}
+}
+
+# Second source (v0.1.4): the same numbers read from the Budget panel's list of states with
+# unrealized taxes. Scope = state.
+zwta_rep2 = {
+	scope = state
+	is_valid = {
+		owner = { has_variable = zwta_scan }
+		NOT = { has_variable = zwta_rep2 }
+	}
+	effect = {
+		if = {
+			limit = {
+				owner = { has_variable = zwta_scan }
+				NOT = { has_variable = zwta_rep2 }
+			}
+			set_variable = { name = zwta_unc2 value = scope:unc }
+			set_variable = { name = zwta_wst2 value = scope:wst }
+			set_variable = { name = zwta_tcm2 value = scope:tcm }
+			set_variable = { name = zwta_rep2 value = 1 }
 		}
 	}
 }
@@ -51,6 +74,7 @@ zwta_close = {
 	effect = {
 		if = {
 			limit = { has_variable = zwta_scan }
+			set_variable = { name = zwta_totunc value = scope:tot }
 			zwta_decide = yes
 		}
 	}
