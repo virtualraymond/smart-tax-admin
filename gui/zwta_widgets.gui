@@ -11,7 +11,7 @@ flowcontainer = {
 	textbox = {
 		autoresize = yes
 		align = nobaseline
-		raw_text = "#header Tax Offices#!  #grey v0.1.4 5 Dec 19:50#!"
+		raw_text = "#header Tax Offices#!  #grey v0.1.5#!"
 	}
 	flowcontainer = {
 		direction = horizontal

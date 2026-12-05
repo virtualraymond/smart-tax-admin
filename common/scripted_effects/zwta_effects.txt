@@ -35,6 +35,7 @@ zwta_clear_state = {
 	if = { limit = { has_variable = zwta_n } remove_variable = zwta_n }
 	if = { limit = { has_variable = zwta_why } remove_variable = zwta_why }
 	if = { limit = { has_variable = zwta_q } remove_variable = zwta_q }
+	if = { limit = { has_variable = zwta_unst } remove_variable = zwta_unst }
 	if = { limit = { has_variable = zwta_tcm } remove_variable = zwta_tcm }
 	if = { limit = { has_variable = zwta_rep2 } remove_variable = zwta_rep2 }
 	if = { limit = { has_variable = zwta_unc2 } remove_variable = zwta_unc2 }
@@ -57,7 +58,17 @@ zwta_month_start = {
 
 # Also used by the "Check now" button.
 zwta_open_scan = {
-	every_scope_state = { zwta_clear_state = yes }
+	# v0.1.5: keep last month's results on screen while checking; only forget the report flags.
+	# States that do not report again are cleared in zwta_decide.
+	every_scope_state = {
+		if = { limit = { has_variable = zwta_rep } remove_variable = zwta_rep }
+		if = { limit = { has_variable = zwta_arep } remove_variable = zwta_arep }
+		if = { limit = { has_variable = zwta_rep2 } remove_variable = zwta_rep2 }
+		if = { limit = { has_variable = zwta_unc2 } remove_variable = zwta_unc2 }
+		if = { limit = { has_variable = zwta_wst2 } remove_variable = zwta_wst2 }
+		if = { limit = { has_variable = zwta_tcm2 } remove_variable = zwta_tcm2 }
+		if = { limit = { has_variable = zwta_tcm } remove_variable = zwta_tcm }
+	}
 	set_variable = { name = zwta_scan value = 1 }
 	set_variable = { name = zwta_nrep value = 0 }
 	debug_log = "zwta SCAN [TimeKeeper.GetCurrentDate.GetString] opened, mode=[THIS.GetCountry.MakeScope.ScriptValue('zwta_mode_v')|0] states=[THIS.GetCountry.MakeScope.ScriptValue('zwta_nstates_v')|0]"
@@ -88,7 +99,10 @@ zwta_state_eval = {
 		if = { limit = { var:zwta_wst2 > var:zwta_wst } set_variable = { name = zwta_wst value = var:zwta_wst2 } }
 	}
 	if = { limit = { has_variable = zwta_tcm2 var:zwta_tcm2 < var:zwta_tcm } set_variable = { name = zwta_tcm value = var:zwta_tcm2 } }
-	set_variable = { name = zwta_rem value = { value = var:zwta_pendl multiply = var:zwta_dc multiply = -1 add = var:zwta_gap } }
+	# Capacity on the way: queued levels plus built-but-unstaffed levels (v0.1.5; without this the
+	# March 1890 run queued 10 more in Tohoku while 4.6 of its new levels were still hiring).
+	set_variable = { name = zwta_unst value = { value = 1 subtract = var:zwta_occ multiply = var:zwta_lv min = 0 } }
+	set_variable = { name = zwta_rem value = { value = var:zwta_pendl add = var:zwta_unst multiply = var:zwta_dc multiply = -1 add = var:zwta_gap } }
 	# Taxes recovered per capacity point: uncollected / gap (penalty = (usage - capacity) / usage).
 	set_variable = { name = zwta_pp value = 0 }
 	if = {
@@ -205,6 +219,10 @@ zwta_decide = {
 		set_variable = { name = zwta_avg value = { value = var:zwta_sc divide = var:zwta_sl } }
 	}
 	every_scope_state = {
+		limit = { NOT = { has_variable = zwta_rep } has_variable = zwta_why }
+		zwta_clear_state = yes
+	}
+	every_scope_state = {
 		limit = { has_variable = zwta_rep }
 		root = { change_variable = { name = zwta_nshort add = 1 } }
 		zwta_state_eval = yes
@@ -249,7 +267,7 @@ zwta_decide = {
 	}
 	every_scope_state = {
 		limit = { has_variable = zwta_rep }
-		debug_log = "zwta ST [TimeKeeper.GetCurrentDate.GetString] [THIS.GetState.GetNameNoFormatting] why=[THIS.GetState.MakeScope.Var('zwta_why').GetValue|0] n=[THIS.GetState.MakeScope.Var('zwta_n').GetValue|0] q=[THIS.GetState.MakeScope.Var('zwta_q').GetValue|0] unc=[THIS.GetState.MakeScope.Var('zwta_unc').GetValue|1] wst=[THIS.GetState.MakeScope.Var('zwta_wst').GetValue|1] rev=[THIS.GetState.MakeScope.Var('zwta_rev').GetValue|1] cap=[THIS.GetState.MakeScope.Var('zwta_cap').GetValue|1] use=[THIS.GetState.MakeScope.Var('zwta_use').GetValue|1] gap=[THIS.GetState.MakeScope.Var('zwta_gap').GetValue|1] pendl=[THIS.GetState.MakeScope.Var('zwta_pendl').GetValue|0] rem=[THIS.GetState.MakeScope.Var('zwta_rem').GetValue|1] pp=[THIS.GetState.MakeScope.Var('zwta_pp').GetValue|2] ws=[THIS.GetState.MakeScope.Var('zwta_ws').GetValue|3] base=[THIS.GetState.MakeScope.Var('zwta_base').GetValue|0] mult=[THIS.GetState.MakeScope.Var('zwta_mult').GetValue|3] dc=[THIS.GetState.MakeScope.Var('zwta_dc').GetValue|2] lv=[THIS.GetState.MakeScope.Var('zwta_lv').GetValue|0] occ=[THIS.GetState.MakeScope.Var('zwta_occ').GetValue|3] arep=[THIS.GetState.MakeScope.Var('zwta_arep').GetValue|0] ax=[THIS.GetState.MakeScope.Var('zwta_ax').GetValue|1] atx=[THIS.GetState.MakeScope.Var('zwta_atx').GetValue|1] cost=[THIS.GetState.MakeScope.Var('zwta_cost').GetValue|1] g1=[THIS.GetState.MakeScope.Var('zwta_g1').GetValue|1] gfull=[THIS.GetState.MakeScope.Var('zwta_gfull').GetValue|1] gpart=[THIS.GetState.MakeScope.Var('zwta_gpart').GetValue|1] net=[THIS.GetState.MakeScope.Var('zwta_net').GetValue|1] src=[THIS.GetState.MakeScope.Var('zwta_src').GetValue|0] tcm=[THIS.GetState.MakeScope.Var('zwta_tcm').GetValue|3] unc2=[THIS.GetState.MakeScope.Var('zwta_unc2').GetValue|1] tcm2=[THIS.GetState.MakeScope.Var('zwta_tcm2').GetValue|3]"
+		debug_log = "zwta ST [TimeKeeper.GetCurrentDate.GetString] [THIS.GetState.GetNameNoFormatting] why=[THIS.GetState.MakeScope.Var('zwta_why').GetValue|0] n=[THIS.GetState.MakeScope.Var('zwta_n').GetValue|0] q=[THIS.GetState.MakeScope.Var('zwta_q').GetValue|0] unc=[THIS.GetState.MakeScope.Var('zwta_unc').GetValue|1] wst=[THIS.GetState.MakeScope.Var('zwta_wst').GetValue|1] rev=[THIS.GetState.MakeScope.Var('zwta_rev').GetValue|1] cap=[THIS.GetState.MakeScope.Var('zwta_cap').GetValue|1] use=[THIS.GetState.MakeScope.Var('zwta_use').GetValue|1] gap=[THIS.GetState.MakeScope.Var('zwta_gap').GetValue|1] pendl=[THIS.GetState.MakeScope.Var('zwta_pendl').GetValue|0] unst=[THIS.GetState.MakeScope.Var('zwta_unst').GetValue|2] rem=[THIS.GetState.MakeScope.Var('zwta_rem').GetValue|1] pp=[THIS.GetState.MakeScope.Var('zwta_pp').GetValue|2] ws=[THIS.GetState.MakeScope.Var('zwta_ws').GetValue|3] base=[THIS.GetState.MakeScope.Var('zwta_base').GetValue|0] mult=[THIS.GetState.MakeScope.Var('zwta_mult').GetValue|3] dc=[THIS.GetState.MakeScope.Var('zwta_dc').GetValue|2] lv=[THIS.GetState.MakeScope.Var('zwta_lv').GetValue|0] occ=[THIS.GetState.MakeScope.Var('zwta_occ').GetValue|3] arep=[THIS.GetState.MakeScope.Var('zwta_arep').GetValue|0] ax=[THIS.GetState.MakeScope.Var('zwta_ax').GetValue|1] atx=[THIS.GetState.MakeScope.Var('zwta_atx').GetValue|1] cost=[THIS.GetState.MakeScope.Var('zwta_cost').GetValue|1] g1=[THIS.GetState.MakeScope.Var('zwta_g1').GetValue|1] gfull=[THIS.GetState.MakeScope.Var('zwta_gfull').GetValue|1] gpart=[THIS.GetState.MakeScope.Var('zwta_gpart').GetValue|1] net=[THIS.GetState.MakeScope.Var('zwta_net').GetValue|1] src=[THIS.GetState.MakeScope.Var('zwta_src').GetValue|0] tcm=[THIS.GetState.MakeScope.Var('zwta_tcm').GetValue|3] unc2=[THIS.GetState.MakeScope.Var('zwta_unc2').GetValue|1] tcm2=[THIS.GetState.MakeScope.Var('zwta_tcm2').GetValue|3]"
 	}
 	debug_log = "zwta RUN [TimeKeeper.GetCurrentDate.GetString] mode=[THIS.GetCountry.MakeScope.ScriptValue('zwta_mode_v')|0] cap_month=[THIS.GetCountry.MakeScope.ScriptValue('zwta_capm_v')|0] reported=[THIS.GetCountry.MakeScope.Var('zwta_nrep').GetValue|0] short=[THIS.GetCountry.MakeScope.Var('zwta_nshort').GetValue|0] ok=[THIS.GetCountry.MakeScope.Var('zwta_nok').GetValue|0] queued=[THIS.GetCountry.MakeScope.Var('zwta_nq').GetValue|0] avgcost=[THIS.GetCountry.MakeScope.Var('zwta_avg').GetValue|1] adm_cost_sum=[THIS.GetCountry.MakeScope.Var('zwta_sc').GetValue|1] adm_staffed_sum=[THIS.GetCountry.MakeScope.Var('zwta_sl').GetValue|2] scsab_tax_on=[THIS.GetCountry.MakeScope.Var('zwta_scsab').GetValue|0] tech=[THIS.GetCountry.MakeScope.Var('zwta_tech').GetValue|0] game_uncollected_total=[THIS.GetCountry.MakeScope.Var('zwta_totunc').GetValue|1]"
 }
