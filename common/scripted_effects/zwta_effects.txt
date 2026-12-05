@@ -1,6 +1,6 @@
 ﻿# Smart Tax Administration effects. Country scope unless noted.
 # Flow: monthly pulse -> zwta_month_start opens a scan (player variable zwta_scan) ->
-# HUD workers (gui/0000_zwta_hud.gui) report each short state's tax numbers through the scripted
+# HUD workers (gui/zwta_hud.gui, a scripted widget) report each short state's tax numbers through the scripted
 # GUIs zwta_rep / zwta_arep -> after 3 real seconds the HUD calls zwta_close -> zwta_decide ranks
 # states and (in Build mode) queues levels. Every state gets one "zwta ST" log line, every run one "zwta RUN".
 
