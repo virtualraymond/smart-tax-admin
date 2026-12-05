@@ -1,4 +1,4 @@
-# Smart Tax Administration: settings, status and the monthly pulse.
+﻿# Smart Tax Administration: settings, status and the monthly pulse.
 je_zwta = {
 	icon = "gfx/interface/icons/event_icons/event_scales.dds"
 	group = je_group_internal_affairs

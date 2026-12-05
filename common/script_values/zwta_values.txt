@@ -1,4 +1,4 @@
-# Smart Tax Administration script values.
+﻿# Smart Tax Administration script values.
 
 # Mode: 0 = off, 1 = advise only (default), 2 = build. Country scope.
 zwta_mode_v = {

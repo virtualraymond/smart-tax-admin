@@ -1,4 +1,21 @@
 
+		# ---- zwta: boot worker: adds the "Tax Offices" journal entry once (journal entries are not
+		# active by themselves). Exists only while the player lacks it.
+		flowcontainer = {
+			datamodel = "[DataModelRepeatedItem(Select_int32(GetScriptedGui('zwta_boot').IsValid(GuiScope.SetRoot(GetPlayer.MakeScope).End), '(int32)1', '(int32)0'))]"
+			item = {
+				widget = {
+					size = { 1 1 }
+					state = {
+						name = zwta_boot_go
+						trigger_on_create = yes
+						duration = 0.5
+						on_finish = "[GetScriptedGui('zwta_boot').Execute(GuiScope.SetRoot(GetPlayer.MakeScope).End)]"
+					}
+				}
+			}
+		}
+
 		# ---- zwta: Smart Tax Administration workers (invisible, 1x1) ----
 		# Exist only while the player variable zwta_scan is set (from the monthly pulse or "Check now"
 		# until zwta_close, 3 real seconds). Only one instance of this type is visible at a time.

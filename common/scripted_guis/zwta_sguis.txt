@@ -97,3 +97,16 @@ zwta_pick_cap_25 = {
 	scope = country
 	effect = { set_variable = { name = zwta_capset value = 25 } }
 }
+
+# Adds the journal entry once. Scope = the player.
+zwta_boot = {
+	scope = country
+	is_valid = { NOT = { has_journal_entry = je_zwta } }
+	effect = {
+		if = {
+			limit = { NOT = { has_journal_entry = je_zwta } }
+			add_journal_entry = { type = je_zwta }
+			debug_log = "zwta BOOT [TimeKeeper.GetCurrentDate.GetString] journal entry added"
+		}
+	}
+}

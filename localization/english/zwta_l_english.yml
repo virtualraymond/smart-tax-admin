@@ -1,7 +1,7 @@
 ﻿l_english:
  je_zwta: "Tax Offices"
  je_zwta_reason: "Builds [GetBuildingType('building_government_administration').GetName] only where the extra taxes it collects are worth more than it costs to run each week."
- je_zwta_goal: "Checks every state that is short of [concept_tax_capacity] on the 1st of each month."
+
  zwta_tt_mode0: "#header Off#!\nNo checks, nothing built."
  zwta_tt_mode1: "#header Advise only#!\nChecks every month and shows which states are worth a new level. Builds nothing."
  zwta_tt_mode2: "#header Build#!\nChecks every month and queues new levels where they pay for themselves, best states first. Paused while Supply Chains Management's own \"admin for tax\" option is on."
