@@ -1,0 +1,25 @@
+# Smart Tax Administration: settings, status and the monthly pulse.
+je_zwta = {
+	icon = "gfx/interface/icons/event_icons/event_scales.dds"
+	group = je_group_internal_affairs
+	transferable = no
+	can_revolution_inherit = no
+	activation_description = {
+		always = yes
+	}
+	possible = {
+		always = yes
+	}
+	weight = 100
+	should_be_pinned_by_default_uninvolved_or_context = yes
+	on_monthly_pulse = {
+		effect = {
+			zwta_month_start = yes
+		}
+	}
+	widget = {
+		gui = "gui/zwta_widgets.gui"
+		name = "zwta_panel"
+		container = "custom_widget_container_4"
+	}
+}

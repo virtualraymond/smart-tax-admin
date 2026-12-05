@@ -1,0 +1,96 @@
+# Smart Tax Administration script values.
+
+# Mode: 0 = off, 1 = advise only (default), 2 = build. Country scope.
+zwta_mode_v = {
+	value = 1
+	if = {
+		limit = { has_variable = zwta_set }
+		value = var:zwta_set
+	}
+}
+
+# Most new levels per month. Country scope. Default 10.
+zwta_capm_v = {
+	value = 10
+	if = {
+		limit = { has_variable = zwta_capset }
+		value = var:zwta_capset
+	}
+}
+
+# ---- state scope ----
+zwta_v_lv = {
+	value = 0
+	if = {
+		limit = { exists = b:building_government_administration }
+		b:building_government_administration = { add = level }
+	}
+}
+
+zwta_v_occ = {
+	value = 0
+	if = {
+		limit = { exists = b:building_government_administration }
+		b:building_government_administration = { add = occupancy }
+	}
+}
+
+# Levels queued or under construction (by anyone) not yet built.
+zwta_v_pendl = {
+	value = 0
+	if = {
+		limit = { exists = b:building_government_administration }
+		b:building_government_administration = {
+			add = level_after_queued_constructions
+			subtract = level
+		}
+	}
+	min = 0
+}
+
+# Tax capacity per fully staffed level, before the state's capacity multiplier.
+# Existing building: its active production method. New building: best method the owner can use.
+# Numbers from common/production_methods/07_government.txt (state_tax_capacity_add, workforce_scaled).
+zwta_v_base = {
+	value = 2
+	if = {
+		limit = { exists = b:building_government_administration }
+		if = {
+			limit = { b:building_government_administration = { has_active_production_method = pm_switch_boards } }
+			value = 30
+		}
+		else_if = {
+			limit = { b:building_government_administration = { has_active_production_method = pm_vertical_filing_cabinets } }
+			value = 15
+		}
+		else_if = {
+			limit = { b:building_government_administration = { has_active_production_method = pm_horizontal_drawer_cabinets } }
+			value = 10
+		}
+	}
+	else_if = {
+		limit = { owner = { has_technology_researched = central_planning } }
+		value = 30
+	}
+	else_if = {
+		limit = { owner = { has_technology_researched = central_archives } }
+		value = 15
+	}
+	else_if = {
+		limit = { owner = { has_technology_researched = centralization } }
+		value = 10
+	}
+}
+
+# 1 + the state's tax capacity multiplier (capital, laws, ...).
+zwta_v_mult = {
+	value = 1
+	add = modifier:state_tax_capacity_mult
+	min = 0.1
+}
+
+# Country scope: number of owned states (log only).
+zwta_nstates_v = {
+	value = 0
+	every_scope_state = { add = 1 }
+}

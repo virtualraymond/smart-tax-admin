@@ -1,0 +1,308 @@
+﻿# Smart Tax Administration: always-on HUD hook.
+# Copy of vanilla topbar_secondary_icons (gui/topbar.gui lines 15-227, 1.15.3) with one extra child.
+# GUI types are first-loaded-wins and this file sorts early, so this copy replaces the vanilla one.
+# Chosen because no mod in Raymond's playset redefines it (pause_border = SCSAB Foreign Investment,
+# topbar_rank and tick_of_day_icon = Trade Lab).
+
+@secondary_icon_size = 26
+
+types zwta_hud_types
+{
+	type topbar_secondary_icons = container {
+		position = { 120 0 }
+
+		flowcontainer = {
+			visible = "[GetMetaPlayer.GetPlayedOrObservedCountry.IsValid]"
+			block "animation" {
+				position = { 0 0 }
+				alpha = 0
+
+				state = {
+					name = show_topbar_secondary_stats
+					alpha = 1
+					position_y = 44
+					duration = 0.15
+					using = Animation_Curve_Default
+				}
+				state = {
+					name = hide_topbar_secondary_stats
+					alpha = 0
+					position_y = 0
+					duration = 0.15
+					using = Animation_Curve_Default
+				}
+			}
+
+			background = {
+				using = dark_area_rounded
+				margin = { 0 -5 }
+				margin_left = 5
+				margin_right = 20
+			}
+
+			flowcontainer = {
+				name = "tutorial_highlight_gdp"
+				minimumsize = { 88 30 }
+				maximumsize = { 88 30 }
+				spacing = 2
+				using = GDP_tooltip_with_graph
+				using = tooltip_below
+
+				onmousehierarchyenter = "[SetTempMapModeByKey('mm_gdp')]"
+				onmousehierarchyleave = "[RemoveTempMapMode]"
+				alwaystransparent = no
+
+				icon = {
+					texture = "gfx/interface/icons/generic_icons/gdp.dds"
+					size = { @secondary_icon_size @secondary_icon_size }
+					parentanchor = vcenter
+				}
+				textbox = {
+					parentanchor = vcenter
+					raw_text = "#variable [Country.GetGDP|1*]#!"
+					autoresize = yes
+					align = left|nobaseline
+					elide = right
+					fontsize_min = 12
+				}
+			}
+
+			flowcontainer = {
+				minimumsize = { 84 30 }
+				maximumsize = { 84 30 }
+				spacing = 2
+				using = literacy_tooltip_with_graph
+				using = tooltip_below
+				onmousehierarchyenter = "[SetTempMapModeByKey('mm_literacy')]"
+				onmousehierarchyleave = "[RemoveTempMapMode]"
+				alwaystransparent = no
+
+				icon = {
+					texture = "gfx/interface/icons/generic_icons/literacy.dds"
+					size = { @secondary_icon_size @secondary_icon_size }
+					parentanchor = vcenter
+				}
+				textbox = {
+					parentanchor = vcenter
+					raw_text = "#variable [Country.GetIncorporatedLiteracyRate|%1]#!"
+					autoresize = yes
+					align = left|nobaseline
+					elide = right
+					fontsize_min = 12
+				}
+			}
+			flowcontainer = {
+				minimumsize = { 68 30 }
+				maximumsize = { 68 30 }
+				spacing = 2
+				using = average_standard_of_living_tooltip_with_graph
+				using = tooltip_below
+				onmousehierarchyenter = "[SetTempMapModeByKey('mm_standard_of_living')]"
+				onmousehierarchyleave = "[RemoveTempMapMode]"
+				alwaystransparent = no
+
+				textbox = {
+					parentanchor = vcenter
+					text = "[LabelingHelper.GetIconForStandardOfLivingCFixedPoint(Country.GetAverageSoLByPopulation)|v]"
+					autoresize = yes
+					align = left|nobaseline
+					fontsize = 21 #hack to get the same size on the text icon as the rest in the top bar
+				}
+
+				textbox = {
+					parentanchor = vcenter
+					text = "[Country.GetFormattedStandardOfLivingAll|v]"
+					autoresize = yes
+					align = left|nobaseline
+					elide = right
+					fontsize_min = 12
+					margin_right = 3
+				}
+			}
+			flowcontainer = {
+				minimumsize = { 78 30 }
+				maximumsize = { 78 30 }
+				spacing = 2
+				using = population_tooltip_with_graph
+				using = tooltip_below
+				onmousehierarchyenter = "[SetTempMapModeByKey('mm_population')]"
+				onmousehierarchyleave = "[RemoveTempMapMode]"
+				alwaystransparent = no
+
+				icon = {
+					texture = "gfx/interface/icons/generic_icons/population.dds"
+					size = { @secondary_icon_size @secondary_icon_size }
+					parentanchor = vcenter
+				}
+				textbox = {
+					parentanchor = vcenter
+					raw_text = "#variable [Country.GetTotalPopulation|D]#!"
+					autoresize = yes
+					align = left|nobaseline
+					elide = right
+					fontsize_min = 12
+					margin_right = 3
+				}
+			}
+			flowcontainer = {
+				minimumsize = { 76 30 }
+				maximumsize = { 76 30 }
+				spacing = 2
+				using = radicals_tooltip_with_graph
+				using = tooltip_below
+				onmousehierarchyenter = "[SetTempMapModeByKey('mm_radicals')]"
+				onmousehierarchyleave = "[RemoveTempMapMode]"
+				alpha = "[TransparentIfZero_int64(Country.GetNumRadicals)]"
+				alwaystransparent = no
+
+				icon = {
+					texture = "gfx/interface/icons/generic_icons/population_radical.dds"
+					size = { @secondary_icon_size @secondary_icon_size }
+					parentanchor = vcenter
+				}
+				textbox = {
+					parentanchor = vcenter
+					raw_text = "#variable [Country.GetNumRadicals|D]#!"
+					autoresize = yes
+					align = left|nobaseline
+					elide = right
+					fontsize_min = 12
+				}
+			}
+			flowcontainer = {
+				minimumsize = { 76 30 }
+				maximumsize = { 76 30 }
+				spacing = 2
+				using = loyalists_tooltip_with_graph
+				using = tooltip_below
+				onmousehierarchyenter = "[SetTempMapModeByKey('mm_loyalists')]"
+				onmousehierarchyleave = "[RemoveTempMapMode]"
+				alpha = "[TransparentIfZero_int64(Country.GetNumLoyalists)]"
+				alwaystransparent = no
+
+				icon = {
+					texture = "gfx/interface/icons/generic_icons/population_loyalist.dds"
+					size = { @secondary_icon_size @secondary_icon_size }
+					parentanchor = vcenter
+				}
+				textbox = {
+					parentanchor = vcenter
+					raw_text = "#variable [Country.GetNumLoyalists|D]#!"
+					autoresize = yes
+					align = left|nobaseline
+					elide = right
+					fontsize_min = 12
+				}
+			}
+			flowcontainer = {
+				minimumsize = { 66 30 }
+				maximumsize = { 66 30 }
+				spacing = 2
+				tooltip = "[Country.GetInfamyDesc]"
+				using = tooltip_below
+				onmousehierarchyenter = "[SetTempMapModeByKey('mm_infamy')]"
+				onmousehierarchyleave = "[RemoveTempMapMode]"
+				alpha = "[TransparentIfZero(Country.GetInfamy)]"
+				alwaystransparent = no
+
+				icon = {
+					size = { @secondary_icon_size @secondary_icon_size }
+					texture = "[Country.GetInfamyIconTexture]"
+					parentanchor = vcenter
+				}
+				textbox = {
+					parentanchor = vcenter
+					raw_text = "#variable [Country.GetInfamy|0]#!"
+					autoresize = yes
+					align = left|nobaseline
+					elide = right
+					fontsize_min = 12
+				}
+			}
+		}
+
+		# ---- zwta: Smart Tax Administration workers (invisible, 1x1) ----
+		# Exist only while the player variable zwta_scan is set (from the monthly pulse or "Check now"
+		# until zwta_close, 3 real seconds). Only one instance of this type is visible at a time.
+		flowcontainer = {
+			direction = vertical
+			ignoreinvisible = yes
+			datamodel = "[DataModelRepeatedItem(Select_int32(GetPlayer.MakeScope.Var('zwta_scan').IsSet, '(int32)1', '(int32)0'))]"
+			item = {
+				flowcontainer = {
+					direction = vertical
+					ignoreinvisible = yes
+
+					# close: decide after 3 real seconds
+					widget = {
+						size = { 1 1 }
+						state = {
+							name = zwta_close_go
+							trigger_on_create = yes
+							duration = 3
+							on_finish = "[GetScriptedGui('zwta_close').Execute(GuiScope.SetRoot(GetPlayer.MakeScope).End)]"
+						}
+					}
+
+					flowcontainer = {
+						direction = vertical
+						ignoreinvisible = yes
+						datamodel = "[AccessPlayer.AccessStates]"
+						item = {
+							flowcontainer = {
+								direction = vertical
+								ignoreinvisible = yes
+
+								# taxes of a state that is short of capacity
+								flowcontainer = {
+									direction = vertical
+									datamodel = "[DataModelRepeatedItem(Select_int32(And(GreaterThan_CFixedPoint(State.CalcTaxCapacityUsage, State.CalcTaxCapacity), Not(State.MakeScope.Var('zwta_rep').IsSet)), '(int32)1', '(int32)0'))]"
+									item = {
+										widget = {
+											size = { 1 1 }
+											state = {
+												name = zwta_rep_go
+												trigger_on_create = yes
+												duration = 0.05
+												on_finish = "[GetScriptedGui('zwta_rep').Execute(GuiScope.SetRoot(State.MakeScope).AddScope('unc', MakeScopeValue(State.GetUncollectedTaxAmount)).AddScope('wst', MakeScopeValue(State.GetTaxWasteAmount)).AddScope('rev', MakeScopeValue(State.GetTaxationRevenue)).AddScope('cap', MakeScopeValue(State.CalcTaxCapacity)).AddScope('use', MakeScopeValue(State.CalcTaxCapacityUsage)).End)]"
+											}
+										}
+									}
+								}
+
+								# the state's admin building (any state, for the country average cost)
+								flowcontainer = {
+									direction = vertical
+									datamodel = "[DataModelRepeatedItem(Select_int32(Not(State.MakeScope.Var('zwta_arep').IsSet), '(int32)1', '(int32)0'))]"
+									item = {
+										flowcontainer = {
+											direction = vertical
+											datamodel = "[State.GetBuildingsWithGovernmentExpenses]"
+											item = {
+												flowcontainer = {
+													direction = vertical
+													datamodel = "[DataModelRepeatedItem(Select_int32(ObjectsEqual(Building.GetBuildingType, GetBuildingType('building_government_administration').Self), '(int32)1', '(int32)0'))]"
+													item = {
+														widget = {
+															size = { 1 1 }
+															state = {
+																name = zwta_arep_go
+																trigger_on_create = yes
+																duration = 0.05
+																on_finish = "[GetScriptedGui('zwta_arep').Execute(GuiScope.SetRoot(Building.GetState.MakeScope).AddScope('ax', MakeScopeValue(Building.GetGovernmentExpenses)).AddScope('atx', MakeScopeValue(Building.GetTaxationRevenue)).End)]"
+															}
+														}
+													}
+												}
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+}

@@ -1,0 +1,228 @@
+﻿# Smart Tax Administration effects. Country scope unless noted.
+# Flow: monthly pulse -> zwta_month_start opens a scan (player variable zwta_scan) ->
+# HUD workers (gui/0000_zwta_hud.gui) report each short state's tax numbers through the scripted
+# GUIs zwta_rep / zwta_arep -> after 3 real seconds the HUD calls zwta_close -> zwta_decide ranks
+# states and (in Build mode) queues levels. Every state gets one "zwta ST" log line, every run one "zwta RUN".
+
+# State scope: forget last month's numbers.
+zwta_clear_state = {
+	if = { limit = { has_variable = zwta_rep } remove_variable = zwta_rep }
+	if = { limit = { has_variable = zwta_unc } remove_variable = zwta_unc }
+	if = { limit = { has_variable = zwta_wst } remove_variable = zwta_wst }
+	if = { limit = { has_variable = zwta_rev } remove_variable = zwta_rev }
+	if = { limit = { has_variable = zwta_cap } remove_variable = zwta_cap }
+	if = { limit = { has_variable = zwta_use } remove_variable = zwta_use }
+	if = { limit = { has_variable = zwta_arep } remove_variable = zwta_arep }
+	if = { limit = { has_variable = zwta_ax } remove_variable = zwta_ax }
+	if = { limit = { has_variable = zwta_atx } remove_variable = zwta_atx }
+	if = { limit = { has_variable = zwta_lv } remove_variable = zwta_lv }
+	if = { limit = { has_variable = zwta_occ } remove_variable = zwta_occ }
+	if = { limit = { has_variable = zwta_pendl } remove_variable = zwta_pendl }
+	if = { limit = { has_variable = zwta_base } remove_variable = zwta_base }
+	if = { limit = { has_variable = zwta_mult } remove_variable = zwta_mult }
+	if = { limit = { has_variable = zwta_dc } remove_variable = zwta_dc }
+	if = { limit = { has_variable = zwta_gap } remove_variable = zwta_gap }
+	if = { limit = { has_variable = zwta_rem } remove_variable = zwta_rem }
+	if = { limit = { has_variable = zwta_pp } remove_variable = zwta_pp }
+	if = { limit = { has_variable = zwta_ws } remove_variable = zwta_ws }
+	if = { limit = { has_variable = zwta_cost } remove_variable = zwta_cost }
+	if = { limit = { has_variable = zwta_g1 } remove_variable = zwta_g1 }
+	if = { limit = { has_variable = zwta_gfull } remove_variable = zwta_gfull }
+	if = { limit = { has_variable = zwta_gpart } remove_variable = zwta_gpart }
+	if = { limit = { has_variable = zwta_nfull } remove_variable = zwta_nfull }
+	if = { limit = { has_variable = zwta_part } remove_variable = zwta_part }
+	if = { limit = { has_variable = zwta_net } remove_variable = zwta_net }
+	if = { limit = { has_variable = zwta_n } remove_variable = zwta_n }
+	if = { limit = { has_variable = zwta_why } remove_variable = zwta_why }
+	if = { limit = { has_variable = zwta_q } remove_variable = zwta_q }
+}
+
+zwta_month_start = {
+	if = {
+		limit = {
+			OR = {
+				NOT = { has_variable = zwta_set }
+				var:zwta_set > 0
+			}
+		}
+		zwta_open_scan = yes
+	}
+}
+
+# Also used by the "Check now" button.
+zwta_open_scan = {
+	every_scope_state = { zwta_clear_state = yes }
+	set_variable = { name = zwta_scan value = 1 }
+	set_variable = { name = zwta_nrep value = 0 }
+	debug_log = "zwta SCAN [TimeKeeper.GetCurrentDate.GetString] opened, mode=[THIS.GetCountry.MakeScope.ScriptValue('zwta_mode_v')|0] states=[THIS.GetCountry.MakeScope.ScriptValue('zwta_nstates_v')|0]"
+}
+
+# State scope. Works out whether one more level pays for itself. Needs zwta_rep (taxes) and,
+# when the state has an admin building, zwta_arep (its weekly expense). Root = the player.
+zwta_state_eval = {
+	set_variable = { name = zwta_why value = 0 }
+	set_variable = { name = zwta_n value = 0 }
+	set_variable = { name = zwta_q value = 0 }
+	set_variable = { name = zwta_lv value = zwta_v_lv }
+	set_variable = { name = zwta_occ value = zwta_v_occ }
+	set_variable = { name = zwta_pendl value = zwta_v_pendl }
+	set_variable = { name = zwta_base value = zwta_v_base }
+	set_variable = { name = zwta_mult value = zwta_v_mult }
+	set_variable = { name = zwta_dc value = { value = var:zwta_base multiply = var:zwta_mult } }
+	set_variable = { name = zwta_gap value = { value = var:zwta_use subtract = var:zwta_cap } }
+	set_variable = { name = zwta_rem value = { value = var:zwta_pendl multiply = var:zwta_dc multiply = -1 add = var:zwta_gap } }
+	# Taxes recovered per capacity point: uncollected / gap (penalty = (usage - capacity) / usage).
+	set_variable = { name = zwta_pp value = 0 }
+	if = {
+		limit = { var:zwta_gap > 0.5 }
+		set_variable = { name = zwta_pp value = { value = var:zwta_unc divide = var:zwta_gap } }
+	}
+	# Share of collected taxes lost to waste.
+	set_variable = { name = zwta_ws value = 0 }
+	if = {
+		limit = { var:zwta_wst > 0 var:zwta_rev > 0 }
+		set_variable = { name = zwta_ws value = { value = var:zwta_wst divide = { value = var:zwta_rev add = var:zwta_wst } max = 0.95 } }
+	}
+	# Running cost of one staffed level: own building (expense - clerks' income tax) / staffed levels,
+	# else the country average.
+	set_variable = { name = zwta_cost value = -1 }
+	if = {
+		limit = {
+			has_variable = zwta_arep
+			var:zwta_lv >= 1
+			var:zwta_occ > 0.05
+		}
+		set_variable = { name = zwta_cost value = { value = var:zwta_ax subtract = var:zwta_atx divide = { value = var:zwta_lv multiply = var:zwta_occ } } }
+	}
+	else_if = {
+		limit = { root = { has_variable = zwta_avg } }
+		set_variable = { name = zwta_cost value = root.var:zwta_avg }
+	}
+	# Gains.
+	set_variable = { name = zwta_g1 value = { value = var:zwta_rem max = var:zwta_dc min = 0 multiply = var:zwta_pp multiply = { value = 1 subtract = var:zwta_ws } } }
+	set_variable = { name = zwta_gfull value = { value = var:zwta_dc multiply = var:zwta_pp multiply = { value = 1 subtract = var:zwta_ws } } }
+	set_variable = { name = zwta_nfull value = 0 }
+	if = {
+		limit = { var:zwta_dc > 0 var:zwta_rem > 0 }
+		set_variable = { name = zwta_nfull value = { value = var:zwta_rem divide = var:zwta_dc floor = yes } }
+	}
+	set_variable = { name = zwta_part value = { value = var:zwta_nfull multiply = var:zwta_dc multiply = -1 add = var:zwta_rem min = 0 } }
+	set_variable = { name = zwta_gpart value = { value = var:zwta_part multiply = var:zwta_pp multiply = { value = 1 subtract = var:zwta_ws } } }
+	set_variable = { name = zwta_net value = { value = var:zwta_g1 subtract = var:zwta_cost } }
+	# Verdict. why: 1 worth it, 2 loses money, 3 building under 80% staffed, 4 gap already covered by
+	# levels on the way, 5 no cost data yet, 6 Bureaucracy tech missing, 7 no uncollected taxes.
+	if = {
+		limit = { owner = { NOT = { has_technology_researched = tech_bureaucracy } } }
+		set_variable = { name = zwta_why value = 6 }
+	}
+	else_if = {
+		limit = { var:zwta_rem <= 0.01 }
+		set_variable = { name = zwta_why value = 4 }
+	}
+	else_if = {
+		limit = { var:zwta_unc <= 0 }
+		set_variable = { name = zwta_why value = 7 }
+	}
+	else_if = {
+		limit = { var:zwta_lv >= 1 var:zwta_occ < 0.8 }
+		set_variable = { name = zwta_why value = 3 }
+	}
+	else_if = {
+		limit = { var:zwta_cost < 0 }
+		set_variable = { name = zwta_why value = 5 }
+	}
+	else_if = {
+		limit = { var:zwta_g1 <= var:zwta_cost }
+		set_variable = { name = zwta_why value = 2 }
+	}
+	else = {
+		set_variable = { name = zwta_why value = 1 }
+		if = {
+			limit = { var:zwta_gfull > var:zwta_cost }
+			set_variable = { name = zwta_n value = var:zwta_nfull }
+		}
+		if = {
+			limit = { var:zwta_gpart > var:zwta_cost }
+			change_variable = { name = zwta_n add = 1 }
+		}
+		set_variable = { name = zwta_n value = { value = var:zwta_n min = 1 max = 10 } }
+		root = { change_variable = { name = zwta_nok add = 1 } }
+	}
+}
+
+zwta_decide = {
+	remove_variable = zwta_scan
+	set_variable = { name = zwta_checked value = 1 }
+	set_variable = { name = zwta_nshort value = 0 }
+	set_variable = { name = zwta_nok value = 0 }
+	set_variable = { name = zwta_nq value = 0 }
+	set_variable = { name = zwta_sc value = 0 }
+	set_variable = { name = zwta_sl value = 0 }
+	set_variable = { name = zwta_scsab value = 0 }
+	set_variable = { name = zwta_tech value = 0 }
+	if = { limit = { has_technology_researched = tech_bureaucracy } set_variable = { name = zwta_tech value = 1 } }
+	if = { limit = { has_variable = zw_var_scsab_gov_admin_for_tax } set_variable = { name = zwta_scsab value = 1 } }
+	if = { limit = { has_variable = zwta_avg } remove_variable = zwta_avg }
+	# Country average cost per staffed level, from every admin building that reported.
+	every_scope_state = {
+		limit = { has_variable = zwta_arep }
+		set_variable = { name = zwta_lv value = zwta_v_lv }
+		set_variable = { name = zwta_occ value = zwta_v_occ }
+		if = {
+			limit = { var:zwta_lv >= 1 var:zwta_occ > 0.05 }
+			root = {
+				change_variable = { name = zwta_sc add = { value = prev.var:zwta_ax subtract = prev.var:zwta_atx } }
+				change_variable = { name = zwta_sl add = { value = prev.var:zwta_lv multiply = prev.var:zwta_occ } }
+			}
+		}
+		debug_log = "zwta ADM [TimeKeeper.GetCurrentDate.GetString] [THIS.GetState.GetNameNoFormatting] lv=[THIS.GetState.MakeScope.Var('zwta_lv').GetValue|0] occ=[THIS.GetState.MakeScope.Var('zwta_occ').GetValue|3] ax=[THIS.GetState.MakeScope.Var('zwta_ax').GetValue|1] atx=[THIS.GetState.MakeScope.Var('zwta_atx').GetValue|1] pendl=[THIS.GetState.MakeScope.ScriptValue('zwta_v_pendl')|0] base=[THIS.GetState.MakeScope.ScriptValue('zwta_v_base')|0] mult=[THIS.GetState.MakeScope.ScriptValue('zwta_v_mult')|3]"
+	}
+	if = {
+		limit = { var:zwta_sl > 0.5 }
+		set_variable = { name = zwta_avg value = { value = var:zwta_sc divide = var:zwta_sl } }
+	}
+	every_scope_state = {
+		limit = { has_variable = zwta_rep }
+		root = { change_variable = { name = zwta_nshort add = 1 } }
+		zwta_state_eval = yes
+	}
+	# Ranked list for the panel: best five by net gain per level.
+	clear_variable_list = zwta_rank
+	ordered_scope_state = {
+		limit = { has_variable = zwta_rep has_variable = zwta_net }
+		order_by = var:zwta_net
+		max = 5
+		root = { add_to_variable_list = { name = zwta_rank target = prev } }
+	}
+	# Queue, best first, in Build mode only, never while SCSAB's own "admin for tax" is on.
+	set_variable = { name = zwta_left value = zwta_capm_v }
+	if = {
+		limit = {
+			has_variable = zwta_set
+			var:zwta_set = 2
+			var:zwta_scsab = 0
+		}
+		ordered_scope_state = {
+			limit = { has_variable = zwta_why var:zwta_why = 1 }
+			order_by = var:zwta_net
+			max = 100
+			if = {
+				limit = { root.var:zwta_left >= 1 }
+				set_variable = { name = zwta_q value = { value = var:zwta_n max = root.var:zwta_left } }
+				while = {
+					count = var:zwta_q
+					start_building_construction = building_government_administration
+				}
+				root = {
+					change_variable = { name = zwta_left subtract = prev.var:zwta_q }
+					change_variable = { name = zwta_nq add = prev.var:zwta_q }
+				}
+			}
+		}
+	}
+	every_scope_state = {
+		limit = { has_variable = zwta_rep }
+		debug_log = "zwta ST [TimeKeeper.GetCurrentDate.GetString] [THIS.GetState.GetNameNoFormatting] why=[THIS.GetState.MakeScope.Var('zwta_why').GetValue|0] n=[THIS.GetState.MakeScope.Var('zwta_n').GetValue|0] q=[THIS.GetState.MakeScope.Var('zwta_q').GetValue|0] unc=[THIS.GetState.MakeScope.Var('zwta_unc').GetValue|1] wst=[THIS.GetState.MakeScope.Var('zwta_wst').GetValue|1] rev=[THIS.GetState.MakeScope.Var('zwta_rev').GetValue|1] cap=[THIS.GetState.MakeScope.Var('zwta_cap').GetValue|1] use=[THIS.GetState.MakeScope.Var('zwta_use').GetValue|1] gap=[THIS.GetState.MakeScope.Var('zwta_gap').GetValue|1] pendl=[THIS.GetState.MakeScope.Var('zwta_pendl').GetValue|0] rem=[THIS.GetState.MakeScope.Var('zwta_rem').GetValue|1] pp=[THIS.GetState.MakeScope.Var('zwta_pp').GetValue|2] ws=[THIS.GetState.MakeScope.Var('zwta_ws').GetValue|3] base=[THIS.GetState.MakeScope.Var('zwta_base').GetValue|0] mult=[THIS.GetState.MakeScope.Var('zwta_mult').GetValue|3] dc=[THIS.GetState.MakeScope.Var('zwta_dc').GetValue|2] lv=[THIS.GetState.MakeScope.Var('zwta_lv').GetValue|0] occ=[THIS.GetState.MakeScope.Var('zwta_occ').GetValue|3] arep=[THIS.GetState.MakeScope.Var('zwta_arep').GetValue|0] ax=[THIS.GetState.MakeScope.Var('zwta_ax').GetValue|1] atx=[THIS.GetState.MakeScope.Var('zwta_atx').GetValue|1] cost=[THIS.GetState.MakeScope.Var('zwta_cost').GetValue|1] g1=[THIS.GetState.MakeScope.Var('zwta_g1').GetValue|1] gfull=[THIS.GetState.MakeScope.Var('zwta_gfull').GetValue|1] gpart=[THIS.GetState.MakeScope.Var('zwta_gpart').GetValue|1] net=[THIS.GetState.MakeScope.Var('zwta_net').GetValue|1]"
+	}
+	debug_log = "zwta RUN [TimeKeeper.GetCurrentDate.GetString] mode=[THIS.GetCountry.MakeScope.ScriptValue('zwta_mode_v')|0] cap_month=[THIS.GetCountry.MakeScope.ScriptValue('zwta_capm_v')|0] reported=[THIS.GetCountry.MakeScope.Var('zwta_nrep').GetValue|0] short=[THIS.GetCountry.MakeScope.Var('zwta_nshort').GetValue|0] ok=[THIS.GetCountry.MakeScope.Var('zwta_nok').GetValue|0] queued=[THIS.GetCountry.MakeScope.Var('zwta_nq').GetValue|0] avgcost=[THIS.GetCountry.MakeScope.Var('zwta_avg').GetValue|1] adm_cost_sum=[THIS.GetCountry.MakeScope.Var('zwta_sc').GetValue|1] adm_staffed_sum=[THIS.GetCountry.MakeScope.Var('zwta_sl').GetValue|2] scsab_tax_on=[THIS.GetCountry.MakeScope.Var('zwta_scsab').GetValue|0] tech=[THIS.GetCountry.MakeScope.Var('zwta_tech').GetValue|0]"
+}

@@ -1,0 +1,237 @@
+﻿# Smart Tax Administration panel, shown in its own journal entry ("Tax Offices").
+flowcontainer = {
+	name = "zwta_panel"
+	direction = vertical
+	ignoreinvisible = yes
+	spacing = 6
+	margin_top = 8
+
+	divider_clean = {}
+
+	textbox = {
+		autoresize = yes
+		align = nobaseline
+		raw_text = "#header Tax Offices#!  #gray v0.1 5 Dec 20:00#!"
+	}
+	flowcontainer = {
+		direction = horizontal
+		spacing = 6
+		margin_left = 12
+		textbox = { size = { 110 30 } align = left|nobaseline raw_text = "Mode:" }
+			button = {
+				using = default_button
+				size = { 120 30 }
+				down = "[EqualTo_CFixedPoint(GetPlayer.MakeScope.ScriptValue('zwta_mode_v'), '(CFixedPoint)0')]"
+				tooltip = "zwta_tt_mode0"
+				onclick = "[GetScriptedGui('zwta_pick_mode_0').Execute(GuiScope.SetRoot(GetPlayer.MakeScope).End)]"
+				textbox = {
+					parentanchor = center
+					autoresize = yes
+					align = nobaseline
+					raw_text = "Off"
+				}
+			}
+			button = {
+				using = default_button
+				size = { 120 30 }
+				down = "[EqualTo_CFixedPoint(GetPlayer.MakeScope.ScriptValue('zwta_mode_v'), '(CFixedPoint)1')]"
+				tooltip = "zwta_tt_mode1"
+				onclick = "[GetScriptedGui('zwta_pick_mode_1').Execute(GuiScope.SetRoot(GetPlayer.MakeScope).End)]"
+				textbox = {
+					parentanchor = center
+					autoresize = yes
+					align = nobaseline
+					raw_text = "Advise only"
+				}
+			}
+			button = {
+				using = default_button
+				size = { 120 30 }
+				down = "[EqualTo_CFixedPoint(GetPlayer.MakeScope.ScriptValue('zwta_mode_v'), '(CFixedPoint)2')]"
+				tooltip = "zwta_tt_mode2"
+				onclick = "[GetScriptedGui('zwta_pick_mode_2').Execute(GuiScope.SetRoot(GetPlayer.MakeScope).End)]"
+				textbox = {
+					parentanchor = center
+					autoresize = yes
+					align = nobaseline
+					raw_text = "Build"
+				}
+			}
+	}
+	flowcontainer = {
+		direction = horizontal
+		spacing = 6
+		margin_left = 12
+		textbox = { size = { 110 30 } align = left|nobaseline raw_text = "Most per month:" }
+			button = {
+				using = default_button
+				size = { 120 30 }
+				down = "[EqualTo_CFixedPoint(GetPlayer.MakeScope.ScriptValue('zwta_capm_v'), '(CFixedPoint)5')]"
+				tooltip = "zwta_tt_cap"
+				onclick = "[GetScriptedGui('zwta_pick_cap_5').Execute(GuiScope.SetRoot(GetPlayer.MakeScope).End)]"
+				textbox = {
+					parentanchor = center
+					autoresize = yes
+					align = nobaseline
+					raw_text = "5"
+				}
+			}
+			button = {
+				using = default_button
+				size = { 120 30 }
+				down = "[EqualTo_CFixedPoint(GetPlayer.MakeScope.ScriptValue('zwta_capm_v'), '(CFixedPoint)10')]"
+				tooltip = "zwta_tt_cap"
+				onclick = "[GetScriptedGui('zwta_pick_cap_10').Execute(GuiScope.SetRoot(GetPlayer.MakeScope).End)]"
+				textbox = {
+					parentanchor = center
+					autoresize = yes
+					align = nobaseline
+					raw_text = "10"
+				}
+			}
+			button = {
+				using = default_button
+				size = { 120 30 }
+				down = "[EqualTo_CFixedPoint(GetPlayer.MakeScope.ScriptValue('zwta_capm_v'), '(CFixedPoint)25')]"
+				tooltip = "zwta_tt_cap"
+				onclick = "[GetScriptedGui('zwta_pick_cap_25').Execute(GuiScope.SetRoot(GetPlayer.MakeScope).End)]"
+				textbox = {
+					parentanchor = center
+					autoresize = yes
+					align = nobaseline
+					raw_text = "25"
+				}
+			}
+		button = {
+			using = default_button
+			size = { 120 30 }
+			tooltip = "zwta_tt_now"
+			enabled = "[Not(GetPlayer.MakeScope.Var('zwta_scan').IsSet)]"
+			onclick = "[GetScriptedGui('zwta_now').Execute(GuiScope.SetRoot(GetPlayer.MakeScope).End)]"
+			textbox = {
+				parentanchor = center
+				autoresize = yes
+				align = nobaseline
+				raw_text = "Check now"
+			}
+		}
+	}
+
+	# ---- status
+	textbox = {
+		visible = "[GetPlayer.MakeScope.Var('zwta_scan').IsSet]"
+		autoresize = yes
+		margin_left = 12
+		align = nobaseline
+		raw_text = "#v Checking your states...#!"
+	}
+	textbox = {
+		visible = "[Not(GetPlayer.MakeScope.Var('zwta_checked').IsSet)]"
+		autoresize = yes
+		margin_left = 12
+		align = nobaseline
+		raw_text = "Not checked yet. It checks on the 1st of every month, or press Check now."
+	}
+	textbox = {
+		visible = "[GetPlayer.MakeScope.Var('zwta_checked').IsSet]"
+		autoresize = yes
+		max_width = 560
+		multiline = yes
+		margin_left = 12
+		align = nobaseline
+		raw_text = "Last check: #v [GetPlayer.MakeScope.Var('zwta_nshort').GetValue|0]#! states short of tax capacity, #v [GetPlayer.MakeScope.Var('zwta_nok').GetValue|0]#! worth a new level, #v [GetPlayer.MakeScope.Var('zwta_nq').GetValue|0]#! levels queued."
+	}
+	textbox = {
+		visible = "[And(GetPlayer.MakeScope.Var('zwta_checked').IsSet, GreaterThan_CFixedPoint(GetPlayer.MakeScope.Var('zwta_scsab').GetValue, '(CFixedPoint)0'))]"
+		autoresize = yes
+		max_width = 560
+		multiline = yes
+		margin_left = 12
+		align = nobaseline
+		raw_text = "#R Paused:#! Supply Chains Management's own \"admin for tax\" option is on and builds admin without a cost check. Turn it off there to let this mod decide."
+	}
+	textbox = {
+		visible = "[And(GetPlayer.MakeScope.Var('zwta_checked').IsSet, EqualTo_CFixedPoint(GetPlayer.MakeScope.ScriptValue('zwta_mode_v'), '(CFixedPoint)1'))]"
+		autoresize = yes
+		margin_left = 12
+		align = nobaseline
+		raw_text = "#gray Advise only: nothing is built.#!"
+	}
+
+	# ---- best five states
+	flowcontainer = {
+		direction = vertical
+		margin_left = 12
+		spacing = 2
+		datamodel = "[GetPlayer.MakeScope.GetList('zwta_rank')]"
+		item = {
+			flowcontainer = {
+				datacontext = "[Scope.GetState]"
+				direction = vertical
+				textbox = {
+					autoresize = yes
+					align = nobaseline
+					tooltip = "zwta_tt_state"
+					visible = "[GreaterThan_CFixedPoint(State.MakeScope.Var('zwta_net').GetValue, '(CFixedPoint)0')]"
+					raw_text = "[State.GetName]: one more level brings back @money!#v [State.MakeScope.Var('zwta_g1').GetValue|0]#! a week, costs @money![State.MakeScope.Var('zwta_cost').GetValue|0]. #G Gains @money![State.MakeScope.Var('zwta_net').GetValue|0] a week#!"
+				}
+				textbox = {
+					autoresize = yes
+					align = nobaseline
+					tooltip = "zwta_tt_state"
+					visible = "[Not(GreaterThan_CFixedPoint(State.MakeScope.Var('zwta_net').GetValue, '(CFixedPoint)0'))]"
+					raw_text = "[State.GetName]: one more level brings back @money!#v [State.MakeScope.Var('zwta_g1').GetValue|0]#! a week, costs @money![State.MakeScope.Var('zwta_cost').GetValue|0]. #R Loses @money![Negate(State.MakeScope.Var('zwta_net').GetValue)|0] a week#!"
+				}
+				textbox = {
+					autoresize = yes
+					align = nobaseline
+					margin_left = 16
+					visible = "[GreaterThan_CFixedPoint(State.MakeScope.Var('zwta_q').GetValue, '(CFixedPoint)0')]"
+					raw_text = "#gray Queued #v [State.MakeScope.Var('zwta_q').GetValue|0]#! levels this month.#!"
+				}
+				textbox = {
+					autoresize = yes
+					align = nobaseline
+					margin_left = 16
+					visible = "[EqualTo_CFixedPoint(State.MakeScope.Var('zwta_why').GetValue, '(CFixedPoint)3')]"
+					raw_text = "#gray Waiting: its admin building is under 80% staffed, so more levels would sit empty.#!"
+				}
+				textbox = {
+					autoresize = yes
+					align = nobaseline
+					margin_left = 16
+					visible = "[EqualTo_CFixedPoint(State.MakeScope.Var('zwta_why').GetValue, '(CFixedPoint)4')]"
+					raw_text = "#gray Levels already on the way close the gap.#!"
+				}
+				textbox = {
+					autoresize = yes
+					align = nobaseline
+					margin_left = 16
+					visible = "[EqualTo_CFixedPoint(State.MakeScope.Var('zwta_why').GetValue, '(CFixedPoint)5')]"
+					raw_text = "#gray No cost data yet (no staffed admin building anywhere).#!"
+				}
+				textbox = {
+					autoresize = yes
+					align = nobaseline
+					margin_left = 16
+					visible = "[EqualTo_CFixedPoint(State.MakeScope.Var('zwta_why').GetValue, '(CFixedPoint)6')]"
+					raw_text = "#gray Needs the Bureaucracy technology.#!"
+				}
+				textbox = {
+					autoresize = yes
+					align = nobaseline
+					margin_left = 16
+					visible = "[EqualTo_CFixedPoint(State.MakeScope.Var('zwta_why').GetValue, '(CFixedPoint)7')]"
+					raw_text = "#gray No uncollected taxes here.#!"
+				}
+			}
+		}
+	}
+	textbox = {
+		autoresize = yes
+		margin_left = 12
+		align = nobaseline
+		raw_text = "#gray (hover a state for the full numbers)#!"
+		visible = "[GetPlayer.MakeScope.Var('zwta_checked').IsSet]"
+	}
+}

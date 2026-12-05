@@ -1,0 +1,99 @@
+﻿# Smart Tax Administration scripted GUIs (the bridge from the screen to script).
+
+# A short state's tax numbers, sent once per scan by a HUD worker. Scope = that state.
+zwta_rep = {
+	scope = state
+	is_valid = {
+		owner = { has_variable = zwta_scan }
+		NOT = { has_variable = zwta_rep }
+	}
+	effect = {
+		if = {
+			limit = {
+				owner = { has_variable = zwta_scan }
+				NOT = { has_variable = zwta_rep }
+			}
+			set_variable = { name = zwta_unc value = scope:unc }
+			set_variable = { name = zwta_wst value = scope:wst }
+			set_variable = { name = zwta_rev value = scope:rev }
+			set_variable = { name = zwta_cap value = scope:cap }
+			set_variable = { name = zwta_use value = scope:use }
+			set_variable = { name = zwta_rep value = 1 }
+			owner = { change_variable = { name = zwta_nrep add = 1 } }
+		}
+	}
+}
+
+# The state's admin building: weekly government expense and its clerks' income tax. Scope = state.
+zwta_arep = {
+	scope = state
+	is_valid = {
+		owner = { has_variable = zwta_scan }
+		NOT = { has_variable = zwta_arep }
+	}
+	effect = {
+		if = {
+			limit = {
+				owner = { has_variable = zwta_scan }
+				NOT = { has_variable = zwta_arep }
+			}
+			set_variable = { name = zwta_ax value = scope:ax }
+			set_variable = { name = zwta_atx value = scope:atx }
+			set_variable = { name = zwta_arep value = 1 }
+		}
+	}
+}
+
+# Scan over: decide. Scope = the player.
+zwta_close = {
+	scope = country
+	is_valid = { has_variable = zwta_scan }
+	effect = {
+		if = {
+			limit = { has_variable = zwta_scan }
+			zwta_decide = yes
+		}
+	}
+}
+
+# Panel buttons. Scope = the player.
+zwta_now = {
+	scope = country
+	is_valid = { NOT = { has_variable = zwta_scan } }
+	effect = {
+		if = {
+			limit = { NOT = { has_variable = zwta_scan } }
+			zwta_open_scan = yes
+		}
+	}
+}
+
+zwta_pick_mode_0 = {
+	scope = country
+	effect = { set_variable = { name = zwta_set value = 0 } }
+}
+
+zwta_pick_mode_1 = {
+	scope = country
+	effect = { set_variable = { name = zwta_set value = 1 } }
+}
+
+zwta_pick_mode_2 = {
+	scope = country
+	effect = { set_variable = { name = zwta_set value = 2 } }
+}
+
+zwta_pick_cap_5 = {
+	scope = country
+	effect = { set_variable = { name = zwta_capset value = 5 } }
+}
+
+zwta_pick_cap_10 = {
+	scope = country
+	effect = { set_variable = { name = zwta_capset value = 10 } }
+}
+
+zwta_pick_cap_25 = {
+	scope = country
+	effect = { set_variable = { name = zwta_capset value = 25 } }
+}
