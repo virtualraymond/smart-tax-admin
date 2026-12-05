@@ -18,7 +18,7 @@ flowcontainer = {
 		align = left|nobaseline
 		raw_text = "#header Government Administration Auto Builder#!"
 	}
-	textbox = { autoresize = yes margin_left = 12 align = left|nobaseline using = fontsize_small raw_text = "#grey v0.2.0 · 5 Dec#!" }
+	textbox = { autoresize = yes margin_left = 12 align = left|nobaseline using = fontsize_small raw_text = "#grey v0.2.1 · 5 Dec#!" }
 
 	flowcontainer = {
 		direction = horizontal
@@ -453,7 +453,7 @@ flowcontainer = {
 			textbox = { size = { 80 36 } align = right|nobaseline multiline = yes using = fontsize_small raw_text = "#grey Bureaucracy#!" }
 			textbox = { size = { 78 36 } align = right|nobaseline multiline = yes using = fontsize_small raw_text = "#grey Costs#!" }
 			textbox = { size = { 84 36 } align = right|nobaseline multiline = yes using = fontsize_small raw_text = "#grey Taxes back#!" }
-			textbox = { size = { 100 36 } align = right|nobaseline multiline = yes using = fontsize_small raw_text = "#grey Real cost per point#!" }
+			textbox = { size = { 100 36 } align = right|nobaseline multiline = yes using = fontsize_small raw_text = "#grey Per point#!" }
 	}
 	flowcontainer = {
 		direction = vertical
@@ -493,7 +493,7 @@ flowcontainer = {
 		margin_left = 12
 		align = left|nobaseline
 		using = fontsize_small
-		raw_text = "#grey Real cost per point = (cost - taxes back) / bureaucracy, per level per week.#!"
+		raw_text = "#grey Per point = (cost - taxes back) / bureaucracy: what one point of bureaucracy really costs a week.#!"
 	}
 
 	flowcontainer = {
