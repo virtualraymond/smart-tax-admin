@@ -155,12 +155,20 @@ zwta_pick_act_1 = {
 
 zwta_tgt_down = {
 	scope = country
-	effect = { set_variable = { name = zwta_btgtset value = { value = zwta_btgt_v subtract = 100 min = 0 } } }
+	effect = {
+		if = { limit = { NOT = { has_variable = zwta_btgtset } } set_variable = { name = zwta_btgtset value = 0 } }
+		change_variable = { name = zwta_btgtset subtract = 100 }
+		if = { limit = { var:zwta_btgtset < 0 } set_variable = { name = zwta_btgtset value = 0 } }
+	}
 }
 
 zwta_tgt_up = {
 	scope = country
-	effect = { set_variable = { name = zwta_btgtset value = { value = zwta_btgt_v add = 100 max = 10000 } } }
+	effect = {
+		if = { limit = { NOT = { has_variable = zwta_btgtset } } set_variable = { name = zwta_btgtset value = 0 } }
+		change_variable = { name = zwta_btgtset add = 100 }
+		if = { limit = { var:zwta_btgtset > 10000 } set_variable = { name = zwta_btgtset value = 10000 } }
+	}
 }
 
 # Adds the journal entry once. Scope = the player.

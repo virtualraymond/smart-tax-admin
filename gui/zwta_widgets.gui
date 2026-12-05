@@ -18,7 +18,7 @@ flowcontainer = {
 		align = left|nobaseline
 		raw_text = "#header Government Administration Auto Builder#!"
 	}
-	textbox = { autoresize = yes margin_left = 12 align = left|nobaseline using = fontsize_small raw_text = "#grey v0.2.3 · 5 Dec#!" }
+	textbox = { autoresize = yes margin_left = 12 align = left|nobaseline using = fontsize_small raw_text = "#grey v0.2.4 · 5 Dec#!" }
 
 	flowcontainer = {
 		direction = horizontal
@@ -88,7 +88,7 @@ flowcontainer = {
 		direction = horizontal
 		spacing = 6
 		margin_left = 12
-		textbox = { size = { 250 32 } align = left|nobaseline elide = right tooltip = "zwta_tt_tgt" raw_text = "Target: 0 plus #v [GetPlayer.MakeScope.ScriptValue('zwta_btgt_v')|0]#! extra" }
+		textbox = { size = { 250 32 } align = left|nobaseline elide = right tooltip = "zwta_tt_tgt" raw_text = "Target: 0 plus #v [GetPlayer.MakeScope.Var('zwta_btgtset').GetValue|0]#! extra" }
 			button = {
 				using = default_button
 				size = { 104 32 }
