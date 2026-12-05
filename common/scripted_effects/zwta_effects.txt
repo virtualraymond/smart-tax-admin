@@ -284,34 +284,9 @@ zwta_decide = {
 	set_variable = { name = zwta_left value = zwta_capm_v }
 	set_variable = { name = zwta_nqb value = 0 }
 	set_variable = { name = zwta_bnew value = 0 }
-	# 1) Tax capacity: states where one more level pays for itself.
-	if = {
-		limit = {
-			var:zwta_tax = 1
-			var:zwta_scsab = 0
-			var:zwta_nok >= 1
-		}
-		ordered_scope_state = {
-			limit = { has_variable = zwta_why var:zwta_why = 1 }
-			order_by = var:zwta_net
-			max = root.var:zwta_nok
-			if = {
-				limit = { root.var:zwta_left >= 1 }
-				set_variable = { name = zwta_q value = { value = var:zwta_n max = root.var:zwta_left } }
-				root = {
-					change_variable = { name = zwta_left subtract = prev.var:zwta_q }
-					change_variable = { name = zwta_nq add = prev.var:zwta_q }
-				}
-				if = {
-					limit = { has_variable = zwta_bpl }
-					root = { change_variable = { name = zwta_bnew add = { value = prev.var:zwta_q multiply = prev.var:zwta_bpl } } }
-				}
-			}
-		}
-	}
-	# 2) Bureaucracy: if the balance after everything on the way is still below 0, add levels where
-	# a point of bureaucracy is cheapest (taxes it brings back count), at most 3 per state a month,
-	# skipping states that already get tax levels this month.
+	# 1) Bureaucracy first (Raymond: a negative balance overrides everything, even at a loss): if the
+	# balance after everything on the way is still below 0, add levels where a point of bureaucracy is
+	# cheapest (taxes it brings back count), at most 3 per state a month.
 	set_variable = { name = zwta_proj value = { value = var:zwta_bal add = var:zwta_bpend add = var:zwta_bnew } }
 	if = {
 		limit = {
@@ -342,6 +317,32 @@ zwta_decide = {
 			}
 		}
 	}
+	# 2) Tax capacity: states where one more level pays for itself, with what is left of the cap.
+	if = {
+		limit = {
+			var:zwta_tax = 1
+			var:zwta_scsab = 0
+			var:zwta_nok >= 1
+		}
+		ordered_scope_state = {
+			limit = { has_variable = zwta_why var:zwta_why = 1 }
+			order_by = var:zwta_net
+			max = root.var:zwta_nok
+			if = {
+				limit = { root.var:zwta_left >= 1 }
+				set_variable = { name = zwta_q value = { value = var:zwta_n max = root.var:zwta_left } }
+				root = {
+					change_variable = { name = zwta_left subtract = prev.var:zwta_q }
+					change_variable = { name = zwta_nq add = prev.var:zwta_q }
+				}
+				if = {
+					limit = { has_variable = zwta_bpl }
+					root = { change_variable = { name = zwta_bnew add = { value = prev.var:zwta_q multiply = prev.var:zwta_bpl } } }
+				}
+			}
+		}
+	}
+	change_variable = { name = zwta_proj add = var:zwta_bnew }
 	# 3) Build mode only: queue and remember.
 	if = {
 		limit = { var:zwta_bld = 1 }
@@ -449,7 +450,10 @@ zwta_bur_eval = {
 			owner = { has_technology_researched = tech_bureaucracy }
 			var:zwta_bc >= 0
 			var:zwta_bpl > 0.01
-			NOT = { var:zwta_lv >= 1 var:zwta_occ < 0.8 }
+			OR = {
+				var:zwta_lv < 1
+				var:zwta_occ >= 0.8
+			}
 		}
 		set_variable = { name = zwta_bok value = 1 }
 		root = { change_variable = { name = zwta_nbok add = 1 } }
