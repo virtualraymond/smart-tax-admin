@@ -153,6 +153,16 @@ zwta_pick_act_1 = {
 	effect = { set_variable = { name = zwta_bldset value = 1 } }
 }
 
+zwta_tgt_down = {
+	scope = country
+	effect = { set_variable = { name = zwta_btgtset value = { value = zwta_btgt_v subtract = 100 min = 0 } } }
+}
+
+zwta_tgt_up = {
+	scope = country
+	effect = { set_variable = { name = zwta_btgtset value = { value = zwta_btgt_v add = 100 max = 10000 } } }
+}
+
 # Adds the journal entry once. Scope = the player.
 zwta_boot = {
 	scope = country

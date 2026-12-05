@@ -175,3 +175,12 @@ zwta_v_burbase = {
 		value = 50
 	}
 }
+
+# Extra bureaucracy to keep above 0 when filling (set with the -100 / +100 buttons). Country scope.
+zwta_btgt_v = {
+	value = 0
+	if = {
+		limit = { has_variable = zwta_btgtset }
+		value = var:zwta_btgtset
+	}
+}

@@ -18,7 +18,7 @@ flowcontainer = {
 		align = left|nobaseline
 		raw_text = "#header Government Administration Auto Builder#!"
 	}
-	textbox = { autoresize = yes margin_left = 12 align = left|nobaseline using = fontsize_small raw_text = "#grey v0.2.1 · 5 Dec#!" }
+	textbox = { autoresize = yes margin_left = 12 align = left|nobaseline using = fontsize_small raw_text = "#grey v0.2.3 · 5 Dec#!" }
 
 	flowcontainer = {
 		direction = horizontal
@@ -56,7 +56,7 @@ flowcontainer = {
 		direction = horizontal
 		spacing = 6
 		margin_left = 12
-		textbox = { size = { 250 32 } align = left|nobaseline elide = right tooltip = "zwta_tt_bur" raw_text = "Fill bureaucracy to 0" }
+		textbox = { size = { 250 32 } align = left|nobaseline elide = right tooltip = "zwta_tt_bur" raw_text = "Fill bureaucracy to target" }
 			button = {
 				using = default_button
 				size = { 104 32 }
@@ -81,6 +81,36 @@ flowcontainer = {
 					autoresize = yes
 					align = nobaseline
 					raw_text = "On"
+				}
+			}
+	}
+	flowcontainer = {
+		direction = horizontal
+		spacing = 6
+		margin_left = 12
+		textbox = { size = { 250 32 } align = left|nobaseline elide = right tooltip = "zwta_tt_tgt" raw_text = "Target: 0 plus #v [GetPlayer.MakeScope.ScriptValue('zwta_btgt_v')|0]#! extra" }
+			button = {
+				using = default_button
+				size = { 104 32 }
+				tooltip = "zwta_tt_tgt"
+				onclick = "[GetScriptedGui('zwta_tgt_down').Execute(GuiScope.SetRoot(GetPlayer.MakeScope).End)]"
+				textbox = {
+					parentanchor = center
+					autoresize = yes
+					align = nobaseline
+					raw_text = "−100"
+				}
+			}
+			button = {
+				using = default_button
+				size = { 104 32 }
+				tooltip = "zwta_tt_tgt"
+				onclick = "[GetScriptedGui('zwta_tgt_up').Execute(GuiScope.SetRoot(GetPlayer.MakeScope).End)]"
+				textbox = {
+					parentanchor = center
+					autoresize = yes
+					align = nobaseline
+					raw_text = "+100"
 				}
 			}
 	}
@@ -275,7 +305,7 @@ flowcontainer = {
 		margin_left = 12
 		align = left|nobaseline
 		
-		raw_text = "Bureaucracy: #v [GetPlayer.MakeScope.Var('zwta_bal').GetValue|0=+]#! a week now, #v [GetPlayer.MakeScope.Var('zwta_proj').GetValue|0=+]#! once everything on the way is staffed."
+		raw_text = "Bureaucracy: #v [GetPlayer.MakeScope.Var('zwta_bal').GetValue|0=+]#! a week now, #v [GetPlayer.MakeScope.Var('zwta_proj').GetValue|0=+]#! once everything on the way is staffed (target #v [GetPlayer.MakeScope.Var('zwta_btgt').GetValue|0=+]#!)."
 	}
 	textbox = {
 		visible = "[And(GetPlayer.MakeScope.Var('zwta_checked').IsSet, EqualTo_CFixedPoint(GetPlayer.MakeScope.ScriptValue('zwta_build_v'), '(CFixedPoint)1'))]"
