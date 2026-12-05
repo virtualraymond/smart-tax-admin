@@ -94,3 +94,84 @@ zwta_nstates_v = {
 	value = 0
 	every_scope_state = { add = 1 }
 }
+
+# ---- v0.2 settings (country scope). Older saves: zwta_set 0 = off, 1 = advise, 2 = build.
+# Fill tax capacity: 1 = on (default), 0 = off.
+zwta_tax_v = {
+	value = 1
+	if = {
+		limit = { has_variable = zwta_taxset }
+		value = var:zwta_taxset
+	}
+	else_if = {
+		limit = { has_variable = zwta_set var:zwta_set = 0 }
+		value = 0
+	}
+}
+
+# Fill bureaucracy to 0: 1 = on, 0 = off (default).
+zwta_bur_v = {
+	value = 0
+	if = {
+		limit = { has_variable = zwta_burset }
+		value = var:zwta_burset
+	}
+}
+
+# 1 = Build, 0 = Advise only (default).
+zwta_build_v = {
+	value = 0
+	if = {
+		limit = { has_variable = zwta_bldset }
+		value = var:zwta_bldset
+	}
+	else_if = {
+		limit = { has_variable = zwta_set var:zwta_set = 2 }
+		value = 1
+	}
+}
+
+# Country bureaucracy: balance (what the top bar shows), produced, used.
+zwta_bal_v = { value = 0 add = bureaucracy }
+zwta_bprod_v = { value = 0 add = produced_bureaucracy }
+zwta_buse_v = { value = 0 add = bureaucracy_usage }
+
+# 1 + the country's bureaucracy multiplier (interest group traits, amendments, ...).
+zwta_burmult_v = {
+	value = 1
+	add = modifier:country_bureaucracy_mult
+	min = 0.1
+}
+
+# State scope: bureaucracy per fully staffed level (country_bureaucracy_add, workforce_scaled,
+# common/production_methods/07_government.txt): 10 / 50 / 65 / 100.
+zwta_v_burbase = {
+	value = 10
+	if = {
+		limit = { exists = b:building_government_administration }
+		if = {
+			limit = { b:building_government_administration = { has_active_production_method = pm_switch_boards } }
+			value = 100
+		}
+		else_if = {
+			limit = { b:building_government_administration = { has_active_production_method = pm_vertical_filing_cabinets } }
+			value = 65
+		}
+		else_if = {
+			limit = { b:building_government_administration = { has_active_production_method = pm_horizontal_drawer_cabinets } }
+			value = 50
+		}
+	}
+	else_if = {
+		limit = { owner = { has_technology_researched = central_planning } }
+		value = 100
+	}
+	else_if = {
+		limit = { owner = { has_technology_researched = central_archives } }
+		value = 65
+	}
+	else_if = {
+		limit = { owner = { has_technology_researched = centralization } }
+		value = 50
+	}
+}

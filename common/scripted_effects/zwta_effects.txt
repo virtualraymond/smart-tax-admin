@@ -45,11 +45,15 @@ zwta_clear_state = {
 }
 
 zwta_month_start = {
+	zwta_set_now = yes
+	zwta_hist_expire = yes
+	set_variable = { name = zwta_tax value = zwta_tax_v }
+	set_variable = { name = zwta_bur value = zwta_bur_v }
 	if = {
 		limit = {
 			OR = {
-				NOT = { has_variable = zwta_set }
-				var:zwta_set > 0
+				var:zwta_tax = 1
+				var:zwta_bur = 1
 			}
 		}
 		zwta_open_scan = yes
@@ -141,6 +145,11 @@ zwta_state_eval = {
 	set_variable = { name = zwta_part value = { value = var:zwta_nfull multiply = var:zwta_dc multiply = -1 add = var:zwta_rem min = 0 } }
 	set_variable = { name = zwta_gpart value = { value = var:zwta_part multiply = var:zwta_pp multiply = { value = 1 subtract = var:zwta_ws } } }
 	set_variable = { name = zwta_net value = { value = var:zwta_g1 subtract = var:zwta_cost } }
+	set_variable = { name = zwta_miss value = 0 }
+	if = {
+		limit = { var:zwta_rem > 0.01 var:zwta_dc > 0 }
+		set_variable = { name = zwta_miss value = { value = var:zwta_rem divide = var:zwta_dc ceiling = yes } }
+	}
 	# Verdict. why: 1 worth it, 2 loses money, 3 building under 80% staffed, 4 gap already covered by
 	# levels on the way, 5 no cost data yet, 6 Bureaucracy tech missing, 7 no uncollected taxes,
 	# 8 the game shows a collection penalty but gave no uncollected amount (not judged, never queued).
@@ -189,6 +198,12 @@ zwta_state_eval = {
 
 zwta_decide = {
 	remove_variable = zwta_scan
+	zwta_set_now = yes
+	set_variable = { name = zwta_cy value = var:zwta_ny }
+	set_variable = { name = zwta_cm value = var:zwta_nm }
+	set_variable = { name = zwta_tax value = zwta_tax_v }
+	set_variable = { name = zwta_bur value = zwta_bur_v }
+	set_variable = { name = zwta_bld value = zwta_build_v }
 	set_variable = { name = zwta_checked value = 1 }
 	set_variable = { name = zwta_nshort value = 0 }
 	set_variable = { name = zwta_nok value = 0 }
@@ -220,30 +235,59 @@ zwta_decide = {
 	}
 	every_scope_state = {
 		limit = { NOT = { has_variable = zwta_rep } has_variable = zwta_why }
-		zwta_clear_state = yes
+		zwta_clear_tax = yes
 	}
 	every_scope_state = {
 		limit = { has_variable = zwta_rep }
 		root = { change_variable = { name = zwta_nshort add = 1 } }
 		zwta_state_eval = yes
 	}
-	# Ranked list for the panel: best five by net gain per level.
+	# ---- v0.2: bureaucracy side. Every owned state is a candidate place for a level.
+	set_variable = { name = zwta_burmult value = zwta_burmult_v }
+	set_variable = { name = zwta_bal value = zwta_bal_v }
+	set_variable = { name = zwta_bprod value = zwta_bprod_v }
+	set_variable = { name = zwta_buse value = zwta_buse_v }
+	set_variable = { name = zwta_bpend value = 0 }
+	set_variable = { name = zwta_nbok value = 0 }
+	set_variable = { name = zwta_scsabb value = 0 }
+	if = { limit = { has_variable = zw_var_scsab_gov_admin } set_variable = { name = zwta_scsabb value = 1 } }
+	every_scope_state = {
+		zwta_bur_eval = yes
+		if = {
+			limit = { has_variable = zwta_bpl }
+			root = { change_variable = { name = zwta_bpend add = prev.var:zwta_bponway } }
+		}
+	}
+	# Ranked lists for the panel.
 	clear_variable_list = zwta_rank
 	if = {
 		limit = { var:zwta_nshort >= 1 }
 		ordered_scope_state = {
 			limit = { has_variable = zwta_rep has_variable = zwta_net }
 			order_by = var:zwta_net
-			max = { value = root.var:zwta_nshort max = 5 }
+			max = { value = root.var:zwta_nshort max = 8 }
 			root = { add_to_variable_list = { name = zwta_rank target = prev } }
 		}
 	}
-	# Queue, best first, in Build mode only, never while SCSAB's own "admin for tax" is on.
+	clear_variable_list = zwta_brank
+	if = {
+		limit = { var:zwta_nbok >= 1 }
+		ordered_scope_state = {
+			limit = { has_variable = zwta_bok }
+			order_by = var:zwta_bneg
+			max = { value = root.var:zwta_nbok max = 5 }
+			root = { add_to_variable_list = { name = zwta_brank target = prev } }
+		}
+	}
+	# ---- Plan, best first, at most zwta_capm_v levels a month. Same plan in Advise and Build;
+	# only Build queues it.
 	set_variable = { name = zwta_left value = zwta_capm_v }
+	set_variable = { name = zwta_nqb value = 0 }
+	set_variable = { name = zwta_bnew value = 0 }
+	# 1) Tax capacity: states where one more level pays for itself.
 	if = {
 		limit = {
-			has_variable = zwta_set
-			var:zwta_set = 2
+			var:zwta_tax = 1
 			var:zwta_scsab = 0
 			var:zwta_nok >= 1
 		}
@@ -254,20 +298,2446 @@ zwta_decide = {
 			if = {
 				limit = { root.var:zwta_left >= 1 }
 				set_variable = { name = zwta_q value = { value = var:zwta_n max = root.var:zwta_left } }
-				while = {
-					count = var:zwta_q
-					start_building_construction = building_government_administration
-				}
 				root = {
 					change_variable = { name = zwta_left subtract = prev.var:zwta_q }
 					change_variable = { name = zwta_nq add = prev.var:zwta_q }
 				}
+				if = {
+					limit = { has_variable = zwta_bpl }
+					root = { change_variable = { name = zwta_bnew add = { value = prev.var:zwta_q multiply = prev.var:zwta_bpl } } }
+				}
 			}
 		}
+	}
+	# 2) Bureaucracy: if the balance after everything on the way is still below 0, add levels where
+	# a point of bureaucracy is cheapest (taxes it brings back count), at most 3 per state a month,
+	# skipping states that already get tax levels this month.
+	set_variable = { name = zwta_proj value = { value = var:zwta_bal add = var:zwta_bpend add = var:zwta_bnew } }
+	if = {
+		limit = {
+			var:zwta_bur = 1
+			var:zwta_scsabb = 0
+			var:zwta_nbok >= 1
+			var:zwta_proj < 0
+		}
+		ordered_scope_state = {
+			limit = { has_variable = zwta_bok }
+			order_by = var:zwta_bneg
+			max = root.var:zwta_nbok
+			if = {
+				limit = {
+					root.var:zwta_left >= 1
+					root.var:zwta_proj < 0
+					OR = {
+						NOT = { has_variable = zwta_q }
+						var:zwta_q < 1
+					}
+				}
+				set_variable = { name = zwta_qb value = { value = root.var:zwta_proj multiply = -1 divide = var:zwta_bpl ceiling = yes max = 3 max = root.var:zwta_left min = 0 } }
+				root = {
+					change_variable = { name = zwta_left subtract = prev.var:zwta_qb }
+					change_variable = { name = zwta_nqb add = prev.var:zwta_qb }
+					change_variable = { name = zwta_proj add = { value = prev.var:zwta_qb multiply = prev.var:zwta_bpl } }
+				}
+			}
+		}
+	}
+	# 3) Build mode only: queue and remember.
+	if = {
+		limit = { var:zwta_bld = 1 }
+		every_scope_state = {
+			limit = { has_variable = zwta_q var:zwta_q >= 1 }
+			while = {
+				count = var:zwta_q
+				start_building_construction = building_government_administration
+			}
+			save_scope_as = zwta_hstate
+			root = {
+				set_variable = { name = zwta_tn value = scope:zwta_hstate.var:zwta_q }
+				set_variable = { name = zwta_tw value = 1 }
+				zwta_hist_push = yes
+			}
+		}
+		every_scope_state = {
+			limit = { has_variable = zwta_qb var:zwta_qb >= 1 }
+			while = {
+				count = var:zwta_qb
+				start_building_construction = building_government_administration
+			}
+			save_scope_as = zwta_hstate
+			root = {
+				set_variable = { name = zwta_tn value = scope:zwta_hstate.var:zwta_qb }
+				set_variable = { name = zwta_tw value = 2 }
+				zwta_hist_push = yes
+			}
+		}
+	}
+	every_scope_state = {
+		limit = { has_variable = zwta_bpl }
+		debug_log = "zwta BUR [TimeKeeper.GetCurrentDate.GetString] [THIS.GetState.GetNameNoFormatting] ok=[THIS.GetState.MakeScope.Var('zwta_bok').GetValue|0] bpl=[THIS.GetState.MakeScope.Var('zwta_bpl').GetValue|1] cost=[THIS.GetState.MakeScope.Var('zwta_bc').GetValue|1] tax=[THIS.GetState.MakeScope.Var('zwta_bt').GetValue|1] perpt=[THIS.GetState.MakeScope.Var('zwta_bnet').GetValue|2] onway=[THIS.GetState.MakeScope.Var('zwta_bponway').GetValue|1] q=[THIS.GetState.MakeScope.Var('zwta_q').GetValue|0] qb=[THIS.GetState.MakeScope.Var('zwta_qb').GetValue|0]"
 	}
 	every_scope_state = {
 		limit = { has_variable = zwta_rep }
 		debug_log = "zwta ST [TimeKeeper.GetCurrentDate.GetString] [THIS.GetState.GetNameNoFormatting] why=[THIS.GetState.MakeScope.Var('zwta_why').GetValue|0] n=[THIS.GetState.MakeScope.Var('zwta_n').GetValue|0] q=[THIS.GetState.MakeScope.Var('zwta_q').GetValue|0] unc=[THIS.GetState.MakeScope.Var('zwta_unc').GetValue|1] wst=[THIS.GetState.MakeScope.Var('zwta_wst').GetValue|1] rev=[THIS.GetState.MakeScope.Var('zwta_rev').GetValue|1] cap=[THIS.GetState.MakeScope.Var('zwta_cap').GetValue|1] use=[THIS.GetState.MakeScope.Var('zwta_use').GetValue|1] gap=[THIS.GetState.MakeScope.Var('zwta_gap').GetValue|1] pendl=[THIS.GetState.MakeScope.Var('zwta_pendl').GetValue|0] unst=[THIS.GetState.MakeScope.Var('zwta_unst').GetValue|2] rem=[THIS.GetState.MakeScope.Var('zwta_rem').GetValue|1] pp=[THIS.GetState.MakeScope.Var('zwta_pp').GetValue|2] ws=[THIS.GetState.MakeScope.Var('zwta_ws').GetValue|3] base=[THIS.GetState.MakeScope.Var('zwta_base').GetValue|0] mult=[THIS.GetState.MakeScope.Var('zwta_mult').GetValue|3] dc=[THIS.GetState.MakeScope.Var('zwta_dc').GetValue|2] lv=[THIS.GetState.MakeScope.Var('zwta_lv').GetValue|0] occ=[THIS.GetState.MakeScope.Var('zwta_occ').GetValue|3] arep=[THIS.GetState.MakeScope.Var('zwta_arep').GetValue|0] ax=[THIS.GetState.MakeScope.Var('zwta_ax').GetValue|1] atx=[THIS.GetState.MakeScope.Var('zwta_atx').GetValue|1] cost=[THIS.GetState.MakeScope.Var('zwta_cost').GetValue|1] g1=[THIS.GetState.MakeScope.Var('zwta_g1').GetValue|1] gfull=[THIS.GetState.MakeScope.Var('zwta_gfull').GetValue|1] gpart=[THIS.GetState.MakeScope.Var('zwta_gpart').GetValue|1] net=[THIS.GetState.MakeScope.Var('zwta_net').GetValue|1] src=[THIS.GetState.MakeScope.Var('zwta_src').GetValue|0] tcm=[THIS.GetState.MakeScope.Var('zwta_tcm').GetValue|3] unc2=[THIS.GetState.MakeScope.Var('zwta_unc2').GetValue|1] tcm2=[THIS.GetState.MakeScope.Var('zwta_tcm2').GetValue|3]"
 	}
-	debug_log = "zwta RUN [TimeKeeper.GetCurrentDate.GetString] mode=[THIS.GetCountry.MakeScope.ScriptValue('zwta_mode_v')|0] cap_month=[THIS.GetCountry.MakeScope.ScriptValue('zwta_capm_v')|0] reported=[THIS.GetCountry.MakeScope.Var('zwta_nrep').GetValue|0] short=[THIS.GetCountry.MakeScope.Var('zwta_nshort').GetValue|0] ok=[THIS.GetCountry.MakeScope.Var('zwta_nok').GetValue|0] queued=[THIS.GetCountry.MakeScope.Var('zwta_nq').GetValue|0] avgcost=[THIS.GetCountry.MakeScope.Var('zwta_avg').GetValue|1] adm_cost_sum=[THIS.GetCountry.MakeScope.Var('zwta_sc').GetValue|1] adm_staffed_sum=[THIS.GetCountry.MakeScope.Var('zwta_sl').GetValue|2] scsab_tax_on=[THIS.GetCountry.MakeScope.Var('zwta_scsab').GetValue|0] tech=[THIS.GetCountry.MakeScope.Var('zwta_tech').GetValue|0] game_uncollected_total=[THIS.GetCountry.MakeScope.Var('zwta_totunc').GetValue|1]"
+	debug_log = "zwta RUN [TimeKeeper.GetCurrentDate.GetString] mode=[THIS.GetCountry.MakeScope.ScriptValue('zwta_mode_v')|0] cap_month=[THIS.GetCountry.MakeScope.ScriptValue('zwta_capm_v')|0] reported=[THIS.GetCountry.MakeScope.Var('zwta_nrep').GetValue|0] short=[THIS.GetCountry.MakeScope.Var('zwta_nshort').GetValue|0] ok=[THIS.GetCountry.MakeScope.Var('zwta_nok').GetValue|0] queued=[THIS.GetCountry.MakeScope.Var('zwta_nq').GetValue|0] avgcost=[THIS.GetCountry.MakeScope.Var('zwta_avg').GetValue|1] adm_cost_sum=[THIS.GetCountry.MakeScope.Var('zwta_sc').GetValue|1] adm_staffed_sum=[THIS.GetCountry.MakeScope.Var('zwta_sl').GetValue|2] scsab_tax_on=[THIS.GetCountry.MakeScope.Var('zwta_scsab').GetValue|0] tech=[THIS.GetCountry.MakeScope.Var('zwta_tech').GetValue|0] game_uncollected_total=[THIS.GetCountry.MakeScope.Var('zwta_totunc').GetValue|1] tax_on=[THIS.GetCountry.MakeScope.Var('zwta_tax').GetValue|0] bur_on=[THIS.GetCountry.MakeScope.Var('zwta_bur').GetValue|0] build=[THIS.GetCountry.MakeScope.Var('zwta_bld').GetValue|0] bur_bal=[THIS.GetCountry.MakeScope.Var('zwta_bal').GetValue|1] bur_prod=[THIS.GetCountry.MakeScope.Var('zwta_bprod').GetValue|1] bur_use=[THIS.GetCountry.MakeScope.Var('zwta_buse').GetValue|1] bur_mult=[THIS.GetCountry.MakeScope.Var('zwta_burmult').GetValue|3] bur_onway=[THIS.GetCountry.MakeScope.Var('zwta_bpend').GetValue|1] bur_new_tax=[THIS.GetCountry.MakeScope.Var('zwta_bnew').GetValue|1] bur_proj=[THIS.GetCountry.MakeScope.Var('zwta_proj').GetValue|1] nbok=[THIS.GetCountry.MakeScope.Var('zwta_nbok').GetValue|0] queued_bur=[THIS.GetCountry.MakeScope.Var('zwta_nqb').GetValue|0] scsab_bur_on=[THIS.GetCountry.MakeScope.Var('zwta_scsabb').GetValue|0]"
+}
+
+# ---- v0.2 helpers -------------------------------------------------------------------------------
+
+# State scope: forget the tax verdict of a state that is no longer short (keeps its admin data).
+zwta_clear_tax = {
+	if = { limit = { has_variable = zwta_rep } remove_variable = zwta_rep }
+	if = { limit = { has_variable = zwta_unc } remove_variable = zwta_unc }
+	if = { limit = { has_variable = zwta_wst } remove_variable = zwta_wst }
+	if = { limit = { has_variable = zwta_rev } remove_variable = zwta_rev }
+	if = { limit = { has_variable = zwta_cap } remove_variable = zwta_cap }
+	if = { limit = { has_variable = zwta_use } remove_variable = zwta_use }
+	if = { limit = { has_variable = zwta_gap } remove_variable = zwta_gap }
+	if = { limit = { has_variable = zwta_rem } remove_variable = zwta_rem }
+	if = { limit = { has_variable = zwta_pp } remove_variable = zwta_pp }
+	if = { limit = { has_variable = zwta_ws } remove_variable = zwta_ws }
+	if = { limit = { has_variable = zwta_g1 } remove_variable = zwta_g1 }
+	if = { limit = { has_variable = zwta_gfull } remove_variable = zwta_gfull }
+	if = { limit = { has_variable = zwta_gpart } remove_variable = zwta_gpart }
+	if = { limit = { has_variable = zwta_nfull } remove_variable = zwta_nfull }
+	if = { limit = { has_variable = zwta_part } remove_variable = zwta_part }
+	if = { limit = { has_variable = zwta_net } remove_variable = zwta_net }
+	if = { limit = { has_variable = zwta_n } remove_variable = zwta_n }
+	if = { limit = { has_variable = zwta_why } remove_variable = zwta_why }
+	if = { limit = { has_variable = zwta_q } remove_variable = zwta_q }
+	if = { limit = { has_variable = zwta_miss } remove_variable = zwta_miss }
+	if = { limit = { has_variable = zwta_unst } remove_variable = zwta_unst }
+	if = { limit = { has_variable = zwta_src } remove_variable = zwta_src }
+	if = { limit = { has_variable = zwta_tcm } remove_variable = zwta_tcm }
+}
+
+# State scope: is this a good place for a level that makes bureaucracy? Root = the player.
+# bpl = bureaucracy of one fully staffed level; bc = its weekly running cost; bt = taxes it brings
+# back (only in a state short of tax capacity); bnet = (bc - bt) / bpl, the real cost of one point.
+zwta_bur_eval = {
+	if = { limit = { has_variable = zwta_bok } remove_variable = zwta_bok }
+	set_variable = { name = zwta_qb value = 0 }
+	set_variable = { name = zwta_bpl value = { value = zwta_v_burbase multiply = root.var:zwta_burmult } }
+	set_variable = { name = zwta_lv value = zwta_v_lv }
+	set_variable = { name = zwta_occ value = zwta_v_occ }
+	# Bureaucracy on the way here: levels queued plus levels built but still hiring.
+	set_variable = { name = zwta_bponway value = { value = 1 subtract = var:zwta_occ multiply = var:zwta_lv min = 0 add = zwta_v_pendl multiply = var:zwta_bpl } }
+	set_variable = { name = zwta_bc value = -1 }
+	if = {
+		limit = { has_variable = zwta_arep var:zwta_lv >= 1 var:zwta_occ > 0.05 }
+		set_variable = { name = zwta_bc value = { value = var:zwta_ax subtract = var:zwta_atx divide = { value = var:zwta_lv multiply = var:zwta_occ } } }
+	}
+	else_if = {
+		limit = { root = { has_variable = zwta_avg } }
+		set_variable = { name = zwta_bc value = root.var:zwta_avg }
+	}
+	set_variable = { name = zwta_bt value = 0 }
+	if = {
+		limit = { has_variable = zwta_rep has_variable = zwta_g1 var:zwta_g1 > 0 }
+		set_variable = { name = zwta_bt value = var:zwta_g1 }
+	}
+	set_variable = { name = zwta_bnet value = 0 }
+	if = {
+		limit = { var:zwta_bpl > 0.01 }
+		set_variable = { name = zwta_bnet value = { value = var:zwta_bc subtract = var:zwta_bt divide = var:zwta_bpl } }
+	}
+	set_variable = { name = zwta_bneg value = { value = var:zwta_bnet multiply = -1 } }
+	if = {
+		limit = {
+			is_incorporated = yes
+			owner = { has_technology_researched = tech_bureaucracy }
+			var:zwta_bc >= 0
+			var:zwta_bpl > 0.01
+			NOT = { var:zwta_lv >= 1 var:zwta_occ < 0.8 }
+		}
+		set_variable = { name = zwta_bok value = 1 }
+		root = { change_variable = { name = zwta_nbok add = 1 } }
+	}
+}
+
+# Country scope: today's year and month (zwta_ny, zwta_nm) and a month counter zwta_nk = year*12 + month.
+zwta_set_now = {
+	set_variable = { name = zwta_ny value = 1836 }
+	set_variable = { name = zwta_nm value = 1 }
+	if = {
+		limit = { game_date >= 1960.1.1 }
+		set_variable = { name = zwta_ny value = 1960 }
+		if = { limit = { game_date >= 1960.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1960.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1960.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1960.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1960.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1960.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1960.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1960.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1960.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1960.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1960.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1959.1.1 }
+		set_variable = { name = zwta_ny value = 1959 }
+		if = { limit = { game_date >= 1959.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1959.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1959.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1959.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1959.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1959.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1959.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1959.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1959.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1959.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1959.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1958.1.1 }
+		set_variable = { name = zwta_ny value = 1958 }
+		if = { limit = { game_date >= 1958.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1958.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1958.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1958.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1958.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1958.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1958.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1958.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1958.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1958.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1958.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1957.1.1 }
+		set_variable = { name = zwta_ny value = 1957 }
+		if = { limit = { game_date >= 1957.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1957.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1957.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1957.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1957.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1957.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1957.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1957.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1957.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1957.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1957.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1956.1.1 }
+		set_variable = { name = zwta_ny value = 1956 }
+		if = { limit = { game_date >= 1956.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1956.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1956.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1956.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1956.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1956.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1956.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1956.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1956.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1956.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1956.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1955.1.1 }
+		set_variable = { name = zwta_ny value = 1955 }
+		if = { limit = { game_date >= 1955.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1955.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1955.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1955.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1955.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1955.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1955.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1955.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1955.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1955.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1955.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1954.1.1 }
+		set_variable = { name = zwta_ny value = 1954 }
+		if = { limit = { game_date >= 1954.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1954.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1954.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1954.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1954.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1954.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1954.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1954.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1954.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1954.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1954.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1953.1.1 }
+		set_variable = { name = zwta_ny value = 1953 }
+		if = { limit = { game_date >= 1953.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1953.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1953.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1953.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1953.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1953.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1953.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1953.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1953.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1953.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1953.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1952.1.1 }
+		set_variable = { name = zwta_ny value = 1952 }
+		if = { limit = { game_date >= 1952.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1952.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1952.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1952.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1952.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1952.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1952.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1952.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1952.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1952.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1952.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1951.1.1 }
+		set_variable = { name = zwta_ny value = 1951 }
+		if = { limit = { game_date >= 1951.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1951.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1951.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1951.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1951.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1951.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1951.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1951.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1951.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1951.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1951.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1950.1.1 }
+		set_variable = { name = zwta_ny value = 1950 }
+		if = { limit = { game_date >= 1950.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1950.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1950.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1950.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1950.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1950.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1950.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1950.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1950.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1950.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1950.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1949.1.1 }
+		set_variable = { name = zwta_ny value = 1949 }
+		if = { limit = { game_date >= 1949.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1949.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1949.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1949.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1949.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1949.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1949.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1949.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1949.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1949.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1949.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1948.1.1 }
+		set_variable = { name = zwta_ny value = 1948 }
+		if = { limit = { game_date >= 1948.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1948.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1948.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1948.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1948.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1948.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1948.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1948.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1948.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1948.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1948.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1947.1.1 }
+		set_variable = { name = zwta_ny value = 1947 }
+		if = { limit = { game_date >= 1947.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1947.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1947.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1947.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1947.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1947.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1947.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1947.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1947.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1947.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1947.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1946.1.1 }
+		set_variable = { name = zwta_ny value = 1946 }
+		if = { limit = { game_date >= 1946.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1946.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1946.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1946.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1946.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1946.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1946.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1946.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1946.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1946.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1946.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1945.1.1 }
+		set_variable = { name = zwta_ny value = 1945 }
+		if = { limit = { game_date >= 1945.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1945.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1945.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1945.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1945.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1945.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1945.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1945.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1945.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1945.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1945.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1944.1.1 }
+		set_variable = { name = zwta_ny value = 1944 }
+		if = { limit = { game_date >= 1944.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1944.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1944.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1944.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1944.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1944.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1944.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1944.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1944.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1944.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1944.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1943.1.1 }
+		set_variable = { name = zwta_ny value = 1943 }
+		if = { limit = { game_date >= 1943.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1943.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1943.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1943.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1943.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1943.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1943.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1943.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1943.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1943.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1943.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1942.1.1 }
+		set_variable = { name = zwta_ny value = 1942 }
+		if = { limit = { game_date >= 1942.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1942.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1942.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1942.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1942.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1942.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1942.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1942.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1942.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1942.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1942.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1941.1.1 }
+		set_variable = { name = zwta_ny value = 1941 }
+		if = { limit = { game_date >= 1941.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1941.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1941.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1941.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1941.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1941.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1941.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1941.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1941.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1941.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1941.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1940.1.1 }
+		set_variable = { name = zwta_ny value = 1940 }
+		if = { limit = { game_date >= 1940.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1940.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1940.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1940.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1940.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1940.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1940.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1940.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1940.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1940.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1940.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1939.1.1 }
+		set_variable = { name = zwta_ny value = 1939 }
+		if = { limit = { game_date >= 1939.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1939.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1939.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1939.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1939.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1939.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1939.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1939.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1939.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1939.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1939.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1938.1.1 }
+		set_variable = { name = zwta_ny value = 1938 }
+		if = { limit = { game_date >= 1938.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1938.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1938.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1938.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1938.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1938.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1938.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1938.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1938.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1938.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1938.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1937.1.1 }
+		set_variable = { name = zwta_ny value = 1937 }
+		if = { limit = { game_date >= 1937.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1937.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1937.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1937.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1937.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1937.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1937.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1937.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1937.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1937.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1937.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1936.1.1 }
+		set_variable = { name = zwta_ny value = 1936 }
+		if = { limit = { game_date >= 1936.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1936.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1936.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1936.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1936.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1936.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1936.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1936.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1936.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1936.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1936.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1935.1.1 }
+		set_variable = { name = zwta_ny value = 1935 }
+		if = { limit = { game_date >= 1935.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1935.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1935.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1935.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1935.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1935.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1935.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1935.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1935.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1935.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1935.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1934.1.1 }
+		set_variable = { name = zwta_ny value = 1934 }
+		if = { limit = { game_date >= 1934.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1934.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1934.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1934.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1934.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1934.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1934.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1934.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1934.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1934.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1934.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1933.1.1 }
+		set_variable = { name = zwta_ny value = 1933 }
+		if = { limit = { game_date >= 1933.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1933.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1933.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1933.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1933.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1933.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1933.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1933.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1933.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1933.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1933.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1932.1.1 }
+		set_variable = { name = zwta_ny value = 1932 }
+		if = { limit = { game_date >= 1932.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1932.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1932.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1932.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1932.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1932.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1932.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1932.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1932.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1932.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1932.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1931.1.1 }
+		set_variable = { name = zwta_ny value = 1931 }
+		if = { limit = { game_date >= 1931.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1931.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1931.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1931.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1931.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1931.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1931.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1931.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1931.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1931.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1931.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1930.1.1 }
+		set_variable = { name = zwta_ny value = 1930 }
+		if = { limit = { game_date >= 1930.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1930.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1930.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1930.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1930.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1930.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1930.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1930.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1930.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1930.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1930.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1929.1.1 }
+		set_variable = { name = zwta_ny value = 1929 }
+		if = { limit = { game_date >= 1929.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1929.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1929.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1929.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1929.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1929.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1929.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1929.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1929.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1929.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1929.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1928.1.1 }
+		set_variable = { name = zwta_ny value = 1928 }
+		if = { limit = { game_date >= 1928.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1928.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1928.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1928.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1928.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1928.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1928.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1928.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1928.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1928.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1928.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1927.1.1 }
+		set_variable = { name = zwta_ny value = 1927 }
+		if = { limit = { game_date >= 1927.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1927.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1927.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1927.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1927.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1927.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1927.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1927.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1927.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1927.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1927.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1926.1.1 }
+		set_variable = { name = zwta_ny value = 1926 }
+		if = { limit = { game_date >= 1926.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1926.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1926.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1926.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1926.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1926.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1926.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1926.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1926.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1926.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1926.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1925.1.1 }
+		set_variable = { name = zwta_ny value = 1925 }
+		if = { limit = { game_date >= 1925.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1925.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1925.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1925.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1925.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1925.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1925.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1925.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1925.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1925.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1925.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1924.1.1 }
+		set_variable = { name = zwta_ny value = 1924 }
+		if = { limit = { game_date >= 1924.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1924.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1924.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1924.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1924.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1924.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1924.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1924.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1924.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1924.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1924.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1923.1.1 }
+		set_variable = { name = zwta_ny value = 1923 }
+		if = { limit = { game_date >= 1923.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1923.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1923.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1923.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1923.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1923.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1923.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1923.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1923.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1923.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1923.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1922.1.1 }
+		set_variable = { name = zwta_ny value = 1922 }
+		if = { limit = { game_date >= 1922.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1922.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1922.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1922.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1922.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1922.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1922.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1922.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1922.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1922.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1922.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1921.1.1 }
+		set_variable = { name = zwta_ny value = 1921 }
+		if = { limit = { game_date >= 1921.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1921.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1921.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1921.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1921.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1921.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1921.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1921.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1921.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1921.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1921.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1920.1.1 }
+		set_variable = { name = zwta_ny value = 1920 }
+		if = { limit = { game_date >= 1920.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1920.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1920.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1920.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1920.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1920.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1920.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1920.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1920.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1920.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1920.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1919.1.1 }
+		set_variable = { name = zwta_ny value = 1919 }
+		if = { limit = { game_date >= 1919.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1919.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1919.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1919.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1919.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1919.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1919.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1919.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1919.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1919.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1919.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1918.1.1 }
+		set_variable = { name = zwta_ny value = 1918 }
+		if = { limit = { game_date >= 1918.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1918.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1918.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1918.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1918.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1918.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1918.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1918.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1918.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1918.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1918.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1917.1.1 }
+		set_variable = { name = zwta_ny value = 1917 }
+		if = { limit = { game_date >= 1917.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1917.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1917.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1917.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1917.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1917.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1917.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1917.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1917.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1917.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1917.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1916.1.1 }
+		set_variable = { name = zwta_ny value = 1916 }
+		if = { limit = { game_date >= 1916.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1916.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1916.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1916.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1916.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1916.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1916.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1916.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1916.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1916.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1916.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1915.1.1 }
+		set_variable = { name = zwta_ny value = 1915 }
+		if = { limit = { game_date >= 1915.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1915.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1915.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1915.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1915.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1915.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1915.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1915.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1915.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1915.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1915.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1914.1.1 }
+		set_variable = { name = zwta_ny value = 1914 }
+		if = { limit = { game_date >= 1914.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1914.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1914.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1914.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1914.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1914.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1914.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1914.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1914.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1914.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1914.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1913.1.1 }
+		set_variable = { name = zwta_ny value = 1913 }
+		if = { limit = { game_date >= 1913.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1913.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1913.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1913.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1913.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1913.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1913.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1913.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1913.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1913.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1913.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1912.1.1 }
+		set_variable = { name = zwta_ny value = 1912 }
+		if = { limit = { game_date >= 1912.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1912.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1912.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1912.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1912.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1912.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1912.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1912.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1912.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1912.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1912.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1911.1.1 }
+		set_variable = { name = zwta_ny value = 1911 }
+		if = { limit = { game_date >= 1911.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1911.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1911.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1911.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1911.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1911.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1911.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1911.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1911.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1911.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1911.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1910.1.1 }
+		set_variable = { name = zwta_ny value = 1910 }
+		if = { limit = { game_date >= 1910.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1910.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1910.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1910.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1910.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1910.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1910.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1910.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1910.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1910.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1910.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1909.1.1 }
+		set_variable = { name = zwta_ny value = 1909 }
+		if = { limit = { game_date >= 1909.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1909.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1909.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1909.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1909.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1909.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1909.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1909.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1909.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1909.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1909.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1908.1.1 }
+		set_variable = { name = zwta_ny value = 1908 }
+		if = { limit = { game_date >= 1908.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1908.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1908.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1908.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1908.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1908.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1908.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1908.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1908.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1908.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1908.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1907.1.1 }
+		set_variable = { name = zwta_ny value = 1907 }
+		if = { limit = { game_date >= 1907.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1907.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1907.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1907.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1907.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1907.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1907.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1907.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1907.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1907.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1907.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1906.1.1 }
+		set_variable = { name = zwta_ny value = 1906 }
+		if = { limit = { game_date >= 1906.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1906.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1906.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1906.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1906.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1906.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1906.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1906.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1906.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1906.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1906.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1905.1.1 }
+		set_variable = { name = zwta_ny value = 1905 }
+		if = { limit = { game_date >= 1905.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1905.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1905.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1905.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1905.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1905.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1905.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1905.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1905.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1905.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1905.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1904.1.1 }
+		set_variable = { name = zwta_ny value = 1904 }
+		if = { limit = { game_date >= 1904.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1904.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1904.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1904.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1904.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1904.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1904.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1904.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1904.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1904.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1904.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1903.1.1 }
+		set_variable = { name = zwta_ny value = 1903 }
+		if = { limit = { game_date >= 1903.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1903.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1903.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1903.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1903.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1903.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1903.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1903.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1903.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1903.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1903.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1902.1.1 }
+		set_variable = { name = zwta_ny value = 1902 }
+		if = { limit = { game_date >= 1902.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1902.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1902.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1902.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1902.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1902.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1902.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1902.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1902.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1902.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1902.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1901.1.1 }
+		set_variable = { name = zwta_ny value = 1901 }
+		if = { limit = { game_date >= 1901.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1901.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1901.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1901.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1901.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1901.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1901.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1901.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1901.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1901.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1901.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1900.1.1 }
+		set_variable = { name = zwta_ny value = 1900 }
+		if = { limit = { game_date >= 1900.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1900.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1900.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1900.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1900.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1900.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1900.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1900.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1900.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1900.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1900.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1899.1.1 }
+		set_variable = { name = zwta_ny value = 1899 }
+		if = { limit = { game_date >= 1899.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1899.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1899.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1899.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1899.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1899.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1899.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1899.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1899.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1899.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1899.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1898.1.1 }
+		set_variable = { name = zwta_ny value = 1898 }
+		if = { limit = { game_date >= 1898.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1898.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1898.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1898.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1898.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1898.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1898.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1898.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1898.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1898.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1898.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1897.1.1 }
+		set_variable = { name = zwta_ny value = 1897 }
+		if = { limit = { game_date >= 1897.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1897.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1897.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1897.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1897.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1897.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1897.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1897.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1897.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1897.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1897.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1896.1.1 }
+		set_variable = { name = zwta_ny value = 1896 }
+		if = { limit = { game_date >= 1896.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1896.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1896.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1896.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1896.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1896.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1896.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1896.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1896.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1896.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1896.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1895.1.1 }
+		set_variable = { name = zwta_ny value = 1895 }
+		if = { limit = { game_date >= 1895.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1895.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1895.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1895.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1895.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1895.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1895.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1895.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1895.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1895.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1895.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1894.1.1 }
+		set_variable = { name = zwta_ny value = 1894 }
+		if = { limit = { game_date >= 1894.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1894.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1894.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1894.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1894.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1894.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1894.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1894.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1894.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1894.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1894.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1893.1.1 }
+		set_variable = { name = zwta_ny value = 1893 }
+		if = { limit = { game_date >= 1893.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1893.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1893.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1893.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1893.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1893.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1893.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1893.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1893.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1893.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1893.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1892.1.1 }
+		set_variable = { name = zwta_ny value = 1892 }
+		if = { limit = { game_date >= 1892.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1892.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1892.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1892.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1892.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1892.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1892.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1892.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1892.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1892.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1892.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1891.1.1 }
+		set_variable = { name = zwta_ny value = 1891 }
+		if = { limit = { game_date >= 1891.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1891.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1891.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1891.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1891.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1891.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1891.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1891.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1891.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1891.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1891.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1890.1.1 }
+		set_variable = { name = zwta_ny value = 1890 }
+		if = { limit = { game_date >= 1890.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1890.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1890.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1890.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1890.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1890.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1890.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1890.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1890.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1890.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1890.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1889.1.1 }
+		set_variable = { name = zwta_ny value = 1889 }
+		if = { limit = { game_date >= 1889.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1889.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1889.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1889.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1889.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1889.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1889.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1889.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1889.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1889.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1889.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1888.1.1 }
+		set_variable = { name = zwta_ny value = 1888 }
+		if = { limit = { game_date >= 1888.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1888.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1888.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1888.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1888.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1888.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1888.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1888.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1888.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1888.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1888.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1887.1.1 }
+		set_variable = { name = zwta_ny value = 1887 }
+		if = { limit = { game_date >= 1887.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1887.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1887.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1887.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1887.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1887.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1887.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1887.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1887.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1887.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1887.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1886.1.1 }
+		set_variable = { name = zwta_ny value = 1886 }
+		if = { limit = { game_date >= 1886.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1886.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1886.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1886.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1886.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1886.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1886.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1886.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1886.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1886.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1886.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1885.1.1 }
+		set_variable = { name = zwta_ny value = 1885 }
+		if = { limit = { game_date >= 1885.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1885.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1885.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1885.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1885.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1885.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1885.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1885.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1885.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1885.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1885.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1884.1.1 }
+		set_variable = { name = zwta_ny value = 1884 }
+		if = { limit = { game_date >= 1884.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1884.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1884.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1884.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1884.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1884.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1884.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1884.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1884.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1884.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1884.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1883.1.1 }
+		set_variable = { name = zwta_ny value = 1883 }
+		if = { limit = { game_date >= 1883.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1883.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1883.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1883.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1883.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1883.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1883.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1883.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1883.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1883.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1883.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1882.1.1 }
+		set_variable = { name = zwta_ny value = 1882 }
+		if = { limit = { game_date >= 1882.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1882.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1882.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1882.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1882.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1882.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1882.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1882.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1882.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1882.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1882.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1881.1.1 }
+		set_variable = { name = zwta_ny value = 1881 }
+		if = { limit = { game_date >= 1881.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1881.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1881.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1881.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1881.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1881.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1881.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1881.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1881.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1881.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1881.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1880.1.1 }
+		set_variable = { name = zwta_ny value = 1880 }
+		if = { limit = { game_date >= 1880.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1880.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1880.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1880.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1880.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1880.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1880.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1880.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1880.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1880.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1880.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1879.1.1 }
+		set_variable = { name = zwta_ny value = 1879 }
+		if = { limit = { game_date >= 1879.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1879.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1879.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1879.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1879.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1879.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1879.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1879.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1879.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1879.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1879.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1878.1.1 }
+		set_variable = { name = zwta_ny value = 1878 }
+		if = { limit = { game_date >= 1878.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1878.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1878.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1878.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1878.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1878.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1878.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1878.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1878.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1878.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1878.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1877.1.1 }
+		set_variable = { name = zwta_ny value = 1877 }
+		if = { limit = { game_date >= 1877.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1877.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1877.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1877.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1877.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1877.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1877.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1877.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1877.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1877.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1877.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1876.1.1 }
+		set_variable = { name = zwta_ny value = 1876 }
+		if = { limit = { game_date >= 1876.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1876.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1876.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1876.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1876.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1876.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1876.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1876.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1876.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1876.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1876.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1875.1.1 }
+		set_variable = { name = zwta_ny value = 1875 }
+		if = { limit = { game_date >= 1875.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1875.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1875.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1875.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1875.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1875.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1875.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1875.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1875.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1875.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1875.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1874.1.1 }
+		set_variable = { name = zwta_ny value = 1874 }
+		if = { limit = { game_date >= 1874.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1874.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1874.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1874.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1874.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1874.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1874.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1874.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1874.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1874.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1874.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1873.1.1 }
+		set_variable = { name = zwta_ny value = 1873 }
+		if = { limit = { game_date >= 1873.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1873.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1873.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1873.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1873.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1873.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1873.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1873.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1873.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1873.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1873.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1872.1.1 }
+		set_variable = { name = zwta_ny value = 1872 }
+		if = { limit = { game_date >= 1872.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1872.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1872.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1872.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1872.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1872.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1872.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1872.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1872.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1872.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1872.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1871.1.1 }
+		set_variable = { name = zwta_ny value = 1871 }
+		if = { limit = { game_date >= 1871.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1871.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1871.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1871.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1871.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1871.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1871.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1871.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1871.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1871.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1871.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1870.1.1 }
+		set_variable = { name = zwta_ny value = 1870 }
+		if = { limit = { game_date >= 1870.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1870.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1870.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1870.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1870.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1870.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1870.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1870.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1870.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1870.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1870.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1869.1.1 }
+		set_variable = { name = zwta_ny value = 1869 }
+		if = { limit = { game_date >= 1869.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1869.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1869.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1869.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1869.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1869.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1869.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1869.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1869.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1869.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1869.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1868.1.1 }
+		set_variable = { name = zwta_ny value = 1868 }
+		if = { limit = { game_date >= 1868.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1868.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1868.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1868.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1868.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1868.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1868.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1868.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1868.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1868.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1868.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1867.1.1 }
+		set_variable = { name = zwta_ny value = 1867 }
+		if = { limit = { game_date >= 1867.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1867.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1867.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1867.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1867.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1867.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1867.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1867.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1867.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1867.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1867.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1866.1.1 }
+		set_variable = { name = zwta_ny value = 1866 }
+		if = { limit = { game_date >= 1866.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1866.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1866.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1866.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1866.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1866.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1866.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1866.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1866.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1866.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1866.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1865.1.1 }
+		set_variable = { name = zwta_ny value = 1865 }
+		if = { limit = { game_date >= 1865.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1865.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1865.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1865.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1865.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1865.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1865.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1865.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1865.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1865.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1865.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1864.1.1 }
+		set_variable = { name = zwta_ny value = 1864 }
+		if = { limit = { game_date >= 1864.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1864.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1864.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1864.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1864.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1864.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1864.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1864.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1864.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1864.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1864.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1863.1.1 }
+		set_variable = { name = zwta_ny value = 1863 }
+		if = { limit = { game_date >= 1863.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1863.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1863.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1863.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1863.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1863.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1863.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1863.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1863.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1863.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1863.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1862.1.1 }
+		set_variable = { name = zwta_ny value = 1862 }
+		if = { limit = { game_date >= 1862.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1862.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1862.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1862.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1862.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1862.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1862.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1862.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1862.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1862.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1862.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1861.1.1 }
+		set_variable = { name = zwta_ny value = 1861 }
+		if = { limit = { game_date >= 1861.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1861.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1861.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1861.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1861.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1861.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1861.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1861.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1861.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1861.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1861.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1860.1.1 }
+		set_variable = { name = zwta_ny value = 1860 }
+		if = { limit = { game_date >= 1860.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1860.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1860.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1860.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1860.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1860.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1860.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1860.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1860.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1860.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1860.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1859.1.1 }
+		set_variable = { name = zwta_ny value = 1859 }
+		if = { limit = { game_date >= 1859.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1859.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1859.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1859.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1859.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1859.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1859.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1859.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1859.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1859.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1859.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1858.1.1 }
+		set_variable = { name = zwta_ny value = 1858 }
+		if = { limit = { game_date >= 1858.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1858.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1858.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1858.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1858.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1858.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1858.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1858.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1858.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1858.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1858.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1857.1.1 }
+		set_variable = { name = zwta_ny value = 1857 }
+		if = { limit = { game_date >= 1857.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1857.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1857.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1857.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1857.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1857.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1857.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1857.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1857.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1857.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1857.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1856.1.1 }
+		set_variable = { name = zwta_ny value = 1856 }
+		if = { limit = { game_date >= 1856.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1856.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1856.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1856.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1856.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1856.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1856.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1856.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1856.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1856.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1856.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1855.1.1 }
+		set_variable = { name = zwta_ny value = 1855 }
+		if = { limit = { game_date >= 1855.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1855.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1855.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1855.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1855.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1855.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1855.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1855.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1855.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1855.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1855.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1854.1.1 }
+		set_variable = { name = zwta_ny value = 1854 }
+		if = { limit = { game_date >= 1854.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1854.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1854.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1854.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1854.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1854.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1854.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1854.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1854.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1854.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1854.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1853.1.1 }
+		set_variable = { name = zwta_ny value = 1853 }
+		if = { limit = { game_date >= 1853.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1853.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1853.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1853.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1853.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1853.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1853.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1853.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1853.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1853.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1853.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1852.1.1 }
+		set_variable = { name = zwta_ny value = 1852 }
+		if = { limit = { game_date >= 1852.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1852.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1852.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1852.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1852.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1852.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1852.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1852.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1852.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1852.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1852.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1851.1.1 }
+		set_variable = { name = zwta_ny value = 1851 }
+		if = { limit = { game_date >= 1851.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1851.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1851.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1851.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1851.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1851.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1851.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1851.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1851.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1851.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1851.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1850.1.1 }
+		set_variable = { name = zwta_ny value = 1850 }
+		if = { limit = { game_date >= 1850.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1850.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1850.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1850.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1850.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1850.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1850.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1850.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1850.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1850.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1850.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1849.1.1 }
+		set_variable = { name = zwta_ny value = 1849 }
+		if = { limit = { game_date >= 1849.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1849.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1849.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1849.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1849.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1849.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1849.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1849.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1849.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1849.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1849.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1848.1.1 }
+		set_variable = { name = zwta_ny value = 1848 }
+		if = { limit = { game_date >= 1848.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1848.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1848.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1848.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1848.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1848.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1848.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1848.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1848.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1848.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1848.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1847.1.1 }
+		set_variable = { name = zwta_ny value = 1847 }
+		if = { limit = { game_date >= 1847.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1847.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1847.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1847.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1847.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1847.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1847.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1847.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1847.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1847.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1847.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1846.1.1 }
+		set_variable = { name = zwta_ny value = 1846 }
+		if = { limit = { game_date >= 1846.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1846.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1846.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1846.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1846.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1846.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1846.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1846.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1846.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1846.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1846.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1845.1.1 }
+		set_variable = { name = zwta_ny value = 1845 }
+		if = { limit = { game_date >= 1845.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1845.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1845.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1845.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1845.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1845.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1845.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1845.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1845.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1845.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1845.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1844.1.1 }
+		set_variable = { name = zwta_ny value = 1844 }
+		if = { limit = { game_date >= 1844.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1844.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1844.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1844.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1844.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1844.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1844.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1844.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1844.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1844.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1844.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1843.1.1 }
+		set_variable = { name = zwta_ny value = 1843 }
+		if = { limit = { game_date >= 1843.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1843.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1843.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1843.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1843.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1843.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1843.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1843.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1843.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1843.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1843.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1842.1.1 }
+		set_variable = { name = zwta_ny value = 1842 }
+		if = { limit = { game_date >= 1842.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1842.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1842.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1842.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1842.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1842.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1842.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1842.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1842.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1842.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1842.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1841.1.1 }
+		set_variable = { name = zwta_ny value = 1841 }
+		if = { limit = { game_date >= 1841.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1841.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1841.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1841.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1841.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1841.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1841.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1841.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1841.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1841.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1841.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1840.1.1 }
+		set_variable = { name = zwta_ny value = 1840 }
+		if = { limit = { game_date >= 1840.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1840.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1840.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1840.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1840.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1840.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1840.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1840.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1840.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1840.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1840.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1839.1.1 }
+		set_variable = { name = zwta_ny value = 1839 }
+		if = { limit = { game_date >= 1839.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1839.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1839.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1839.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1839.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1839.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1839.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1839.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1839.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1839.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1839.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1838.1.1 }
+		set_variable = { name = zwta_ny value = 1838 }
+		if = { limit = { game_date >= 1838.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1838.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1838.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1838.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1838.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1838.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1838.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1838.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1838.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1838.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1838.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1837.1.1 }
+		set_variable = { name = zwta_ny value = 1837 }
+		if = { limit = { game_date >= 1837.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1837.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1837.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1837.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1837.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1837.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1837.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1837.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1837.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1837.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1837.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1836.1.1 }
+		set_variable = { name = zwta_ny value = 1836 }
+		if = { limit = { game_date >= 1836.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1836.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1836.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1836.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1836.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1836.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1836.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1836.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1836.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1836.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1836.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1835.1.1 }
+		set_variable = { name = zwta_ny value = 1835 }
+		if = { limit = { game_date >= 1835.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1835.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1835.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1835.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1835.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1835.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1835.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1835.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1835.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1835.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1835.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1834.1.1 }
+		set_variable = { name = zwta_ny value = 1834 }
+		if = { limit = { game_date >= 1834.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1834.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1834.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1834.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1834.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1834.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1834.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1834.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1834.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1834.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1834.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1833.1.1 }
+		set_variable = { name = zwta_ny value = 1833 }
+		if = { limit = { game_date >= 1833.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1833.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1833.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1833.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1833.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1833.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1833.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1833.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1833.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1833.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1833.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1832.1.1 }
+		set_variable = { name = zwta_ny value = 1832 }
+		if = { limit = { game_date >= 1832.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1832.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1832.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1832.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1832.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1832.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1832.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1832.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1832.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1832.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1832.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1831.1.1 }
+		set_variable = { name = zwta_ny value = 1831 }
+		if = { limit = { game_date >= 1831.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1831.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1831.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1831.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1831.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1831.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1831.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1831.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1831.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1831.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1831.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	else_if = {
+		limit = { game_date >= 1830.1.1 }
+		set_variable = { name = zwta_ny value = 1830 }
+		if = { limit = { game_date >= 1830.12.1 } set_variable = { name = zwta_nm value = 12 } }
+		else_if = { limit = { game_date >= 1830.11.1 } set_variable = { name = zwta_nm value = 11 } }
+		else_if = { limit = { game_date >= 1830.10.1 } set_variable = { name = zwta_nm value = 10 } }
+		else_if = { limit = { game_date >= 1830.9.1 } set_variable = { name = zwta_nm value = 9 } }
+		else_if = { limit = { game_date >= 1830.8.1 } set_variable = { name = zwta_nm value = 8 } }
+		else_if = { limit = { game_date >= 1830.7.1 } set_variable = { name = zwta_nm value = 7 } }
+		else_if = { limit = { game_date >= 1830.6.1 } set_variable = { name = zwta_nm value = 6 } }
+		else_if = { limit = { game_date >= 1830.5.1 } set_variable = { name = zwta_nm value = 5 } }
+		else_if = { limit = { game_date >= 1830.4.1 } set_variable = { name = zwta_nm value = 4 } }
+		else_if = { limit = { game_date >= 1830.3.1 } set_variable = { name = zwta_nm value = 3 } }
+		else_if = { limit = { game_date >= 1830.2.1 } set_variable = { name = zwta_nm value = 2 } }
+	}
+	set_variable = { name = zwta_nk value = { value = var:zwta_ny multiply = 12 add = var:zwta_nm } }
+}
+
+# Country scope: "Recently built" list, 12 slots, slot 1 newest. Slot i: zwta_hl<i> (list with the
+# state), zwta_hn<i> levels, zwta_hw<i> why (1 taxes, 2 bureaucracy), zwta_hy<i>/zwta_hm<i> year/month,
+# zwta_hk<i> month counter. Push needs scope:zwta_hstate, var:zwta_tn, var:zwta_tw and zwta_set_now.
+zwta_hist_push = {
+	clear_variable_list = zwta_hl12
+	if = {
+		limit = { has_variable = zwta_hn11 }
+		every_in_list = { variable = zwta_hl11 root = { add_to_variable_list = { name = zwta_hl12 target = prev } } }
+		set_variable = { name = zwta_hn12 value = var:zwta_hn11 }
+		set_variable = { name = zwta_hw12 value = var:zwta_hw11 }
+		set_variable = { name = zwta_hy12 value = var:zwta_hy11 }
+		set_variable = { name = zwta_hm12 value = var:zwta_hm11 }
+		set_variable = { name = zwta_hk12 value = var:zwta_hk11 }
+	}
+	else = {
+		if = { limit = { has_variable = zwta_hn12 } remove_variable = zwta_hn12 }
+		if = { limit = { has_variable = zwta_hw12 } remove_variable = zwta_hw12 }
+		if = { limit = { has_variable = zwta_hy12 } remove_variable = zwta_hy12 }
+		if = { limit = { has_variable = zwta_hm12 } remove_variable = zwta_hm12 }
+		if = { limit = { has_variable = zwta_hk12 } remove_variable = zwta_hk12 }
+	}
+	clear_variable_list = zwta_hl11
+	if = {
+		limit = { has_variable = zwta_hn10 }
+		every_in_list = { variable = zwta_hl10 root = { add_to_variable_list = { name = zwta_hl11 target = prev } } }
+		set_variable = { name = zwta_hn11 value = var:zwta_hn10 }
+		set_variable = { name = zwta_hw11 value = var:zwta_hw10 }
+		set_variable = { name = zwta_hy11 value = var:zwta_hy10 }
+		set_variable = { name = zwta_hm11 value = var:zwta_hm10 }
+		set_variable = { name = zwta_hk11 value = var:zwta_hk10 }
+	}
+	else = {
+		if = { limit = { has_variable = zwta_hn11 } remove_variable = zwta_hn11 }
+		if = { limit = { has_variable = zwta_hw11 } remove_variable = zwta_hw11 }
+		if = { limit = { has_variable = zwta_hy11 } remove_variable = zwta_hy11 }
+		if = { limit = { has_variable = zwta_hm11 } remove_variable = zwta_hm11 }
+		if = { limit = { has_variable = zwta_hk11 } remove_variable = zwta_hk11 }
+	}
+	clear_variable_list = zwta_hl10
+	if = {
+		limit = { has_variable = zwta_hn9 }
+		every_in_list = { variable = zwta_hl9 root = { add_to_variable_list = { name = zwta_hl10 target = prev } } }
+		set_variable = { name = zwta_hn10 value = var:zwta_hn9 }
+		set_variable = { name = zwta_hw10 value = var:zwta_hw9 }
+		set_variable = { name = zwta_hy10 value = var:zwta_hy9 }
+		set_variable = { name = zwta_hm10 value = var:zwta_hm9 }
+		set_variable = { name = zwta_hk10 value = var:zwta_hk9 }
+	}
+	else = {
+		if = { limit = { has_variable = zwta_hn10 } remove_variable = zwta_hn10 }
+		if = { limit = { has_variable = zwta_hw10 } remove_variable = zwta_hw10 }
+		if = { limit = { has_variable = zwta_hy10 } remove_variable = zwta_hy10 }
+		if = { limit = { has_variable = zwta_hm10 } remove_variable = zwta_hm10 }
+		if = { limit = { has_variable = zwta_hk10 } remove_variable = zwta_hk10 }
+	}
+	clear_variable_list = zwta_hl9
+	if = {
+		limit = { has_variable = zwta_hn8 }
+		every_in_list = { variable = zwta_hl8 root = { add_to_variable_list = { name = zwta_hl9 target = prev } } }
+		set_variable = { name = zwta_hn9 value = var:zwta_hn8 }
+		set_variable = { name = zwta_hw9 value = var:zwta_hw8 }
+		set_variable = { name = zwta_hy9 value = var:zwta_hy8 }
+		set_variable = { name = zwta_hm9 value = var:zwta_hm8 }
+		set_variable = { name = zwta_hk9 value = var:zwta_hk8 }
+	}
+	else = {
+		if = { limit = { has_variable = zwta_hn9 } remove_variable = zwta_hn9 }
+		if = { limit = { has_variable = zwta_hw9 } remove_variable = zwta_hw9 }
+		if = { limit = { has_variable = zwta_hy9 } remove_variable = zwta_hy9 }
+		if = { limit = { has_variable = zwta_hm9 } remove_variable = zwta_hm9 }
+		if = { limit = { has_variable = zwta_hk9 } remove_variable = zwta_hk9 }
+	}
+	clear_variable_list = zwta_hl8
+	if = {
+		limit = { has_variable = zwta_hn7 }
+		every_in_list = { variable = zwta_hl7 root = { add_to_variable_list = { name = zwta_hl8 target = prev } } }
+		set_variable = { name = zwta_hn8 value = var:zwta_hn7 }
+		set_variable = { name = zwta_hw8 value = var:zwta_hw7 }
+		set_variable = { name = zwta_hy8 value = var:zwta_hy7 }
+		set_variable = { name = zwta_hm8 value = var:zwta_hm7 }
+		set_variable = { name = zwta_hk8 value = var:zwta_hk7 }
+	}
+	else = {
+		if = { limit = { has_variable = zwta_hn8 } remove_variable = zwta_hn8 }
+		if = { limit = { has_variable = zwta_hw8 } remove_variable = zwta_hw8 }
+		if = { limit = { has_variable = zwta_hy8 } remove_variable = zwta_hy8 }
+		if = { limit = { has_variable = zwta_hm8 } remove_variable = zwta_hm8 }
+		if = { limit = { has_variable = zwta_hk8 } remove_variable = zwta_hk8 }
+	}
+	clear_variable_list = zwta_hl7
+	if = {
+		limit = { has_variable = zwta_hn6 }
+		every_in_list = { variable = zwta_hl6 root = { add_to_variable_list = { name = zwta_hl7 target = prev } } }
+		set_variable = { name = zwta_hn7 value = var:zwta_hn6 }
+		set_variable = { name = zwta_hw7 value = var:zwta_hw6 }
+		set_variable = { name = zwta_hy7 value = var:zwta_hy6 }
+		set_variable = { name = zwta_hm7 value = var:zwta_hm6 }
+		set_variable = { name = zwta_hk7 value = var:zwta_hk6 }
+	}
+	else = {
+		if = { limit = { has_variable = zwta_hn7 } remove_variable = zwta_hn7 }
+		if = { limit = { has_variable = zwta_hw7 } remove_variable = zwta_hw7 }
+		if = { limit = { has_variable = zwta_hy7 } remove_variable = zwta_hy7 }
+		if = { limit = { has_variable = zwta_hm7 } remove_variable = zwta_hm7 }
+		if = { limit = { has_variable = zwta_hk7 } remove_variable = zwta_hk7 }
+	}
+	clear_variable_list = zwta_hl6
+	if = {
+		limit = { has_variable = zwta_hn5 }
+		every_in_list = { variable = zwta_hl5 root = { add_to_variable_list = { name = zwta_hl6 target = prev } } }
+		set_variable = { name = zwta_hn6 value = var:zwta_hn5 }
+		set_variable = { name = zwta_hw6 value = var:zwta_hw5 }
+		set_variable = { name = zwta_hy6 value = var:zwta_hy5 }
+		set_variable = { name = zwta_hm6 value = var:zwta_hm5 }
+		set_variable = { name = zwta_hk6 value = var:zwta_hk5 }
+	}
+	else = {
+		if = { limit = { has_variable = zwta_hn6 } remove_variable = zwta_hn6 }
+		if = { limit = { has_variable = zwta_hw6 } remove_variable = zwta_hw6 }
+		if = { limit = { has_variable = zwta_hy6 } remove_variable = zwta_hy6 }
+		if = { limit = { has_variable = zwta_hm6 } remove_variable = zwta_hm6 }
+		if = { limit = { has_variable = zwta_hk6 } remove_variable = zwta_hk6 }
+	}
+	clear_variable_list = zwta_hl5
+	if = {
+		limit = { has_variable = zwta_hn4 }
+		every_in_list = { variable = zwta_hl4 root = { add_to_variable_list = { name = zwta_hl5 target = prev } } }
+		set_variable = { name = zwta_hn5 value = var:zwta_hn4 }
+		set_variable = { name = zwta_hw5 value = var:zwta_hw4 }
+		set_variable = { name = zwta_hy5 value = var:zwta_hy4 }
+		set_variable = { name = zwta_hm5 value = var:zwta_hm4 }
+		set_variable = { name = zwta_hk5 value = var:zwta_hk4 }
+	}
+	else = {
+		if = { limit = { has_variable = zwta_hn5 } remove_variable = zwta_hn5 }
+		if = { limit = { has_variable = zwta_hw5 } remove_variable = zwta_hw5 }
+		if = { limit = { has_variable = zwta_hy5 } remove_variable = zwta_hy5 }
+		if = { limit = { has_variable = zwta_hm5 } remove_variable = zwta_hm5 }
+		if = { limit = { has_variable = zwta_hk5 } remove_variable = zwta_hk5 }
+	}
+	clear_variable_list = zwta_hl4
+	if = {
+		limit = { has_variable = zwta_hn3 }
+		every_in_list = { variable = zwta_hl3 root = { add_to_variable_list = { name = zwta_hl4 target = prev } } }
+		set_variable = { name = zwta_hn4 value = var:zwta_hn3 }
+		set_variable = { name = zwta_hw4 value = var:zwta_hw3 }
+		set_variable = { name = zwta_hy4 value = var:zwta_hy3 }
+		set_variable = { name = zwta_hm4 value = var:zwta_hm3 }
+		set_variable = { name = zwta_hk4 value = var:zwta_hk3 }
+	}
+	else = {
+		if = { limit = { has_variable = zwta_hn4 } remove_variable = zwta_hn4 }
+		if = { limit = { has_variable = zwta_hw4 } remove_variable = zwta_hw4 }
+		if = { limit = { has_variable = zwta_hy4 } remove_variable = zwta_hy4 }
+		if = { limit = { has_variable = zwta_hm4 } remove_variable = zwta_hm4 }
+		if = { limit = { has_variable = zwta_hk4 } remove_variable = zwta_hk4 }
+	}
+	clear_variable_list = zwta_hl3
+	if = {
+		limit = { has_variable = zwta_hn2 }
+		every_in_list = { variable = zwta_hl2 root = { add_to_variable_list = { name = zwta_hl3 target = prev } } }
+		set_variable = { name = zwta_hn3 value = var:zwta_hn2 }
+		set_variable = { name = zwta_hw3 value = var:zwta_hw2 }
+		set_variable = { name = zwta_hy3 value = var:zwta_hy2 }
+		set_variable = { name = zwta_hm3 value = var:zwta_hm2 }
+		set_variable = { name = zwta_hk3 value = var:zwta_hk2 }
+	}
+	else = {
+		if = { limit = { has_variable = zwta_hn3 } remove_variable = zwta_hn3 }
+		if = { limit = { has_variable = zwta_hw3 } remove_variable = zwta_hw3 }
+		if = { limit = { has_variable = zwta_hy3 } remove_variable = zwta_hy3 }
+		if = { limit = { has_variable = zwta_hm3 } remove_variable = zwta_hm3 }
+		if = { limit = { has_variable = zwta_hk3 } remove_variable = zwta_hk3 }
+	}
+	clear_variable_list = zwta_hl2
+	if = {
+		limit = { has_variable = zwta_hn1 }
+		every_in_list = { variable = zwta_hl1 root = { add_to_variable_list = { name = zwta_hl2 target = prev } } }
+		set_variable = { name = zwta_hn2 value = var:zwta_hn1 }
+		set_variable = { name = zwta_hw2 value = var:zwta_hw1 }
+		set_variable = { name = zwta_hy2 value = var:zwta_hy1 }
+		set_variable = { name = zwta_hm2 value = var:zwta_hm1 }
+		set_variable = { name = zwta_hk2 value = var:zwta_hk1 }
+	}
+	else = {
+		if = { limit = { has_variable = zwta_hn2 } remove_variable = zwta_hn2 }
+		if = { limit = { has_variable = zwta_hw2 } remove_variable = zwta_hw2 }
+		if = { limit = { has_variable = zwta_hy2 } remove_variable = zwta_hy2 }
+		if = { limit = { has_variable = zwta_hm2 } remove_variable = zwta_hm2 }
+		if = { limit = { has_variable = zwta_hk2 } remove_variable = zwta_hk2 }
+	}
+	clear_variable_list = zwta_hl1
+	add_to_variable_list = { name = zwta_hl1 target = scope:zwta_hstate }
+	set_variable = { name = zwta_hn1 value = var:zwta_tn }
+	set_variable = { name = zwta_hw1 value = var:zwta_tw }
+	set_variable = { name = zwta_hy1 value = var:zwta_ny }
+	set_variable = { name = zwta_hm1 value = var:zwta_nm }
+	set_variable = { name = zwta_hk1 value = var:zwta_nk }
+	debug_log = "zwta HIST [TimeKeeper.GetCurrentDate.GetString] [SCOPE.sState('zwta_hstate').GetNameNoFormatting] levels=[THIS.GetCountry.MakeScope.Var('zwta_tn').GetValue|0] why=[THIS.GetCountry.MakeScope.Var('zwta_tw').GetValue|0]"
+}
+
+# Country scope: forget entries a year old or more.
+zwta_hist_expire = {
+	set_variable = { name = zwta_cut value = { value = var:zwta_nk subtract = 12 } }
+	if = {
+		limit = { has_variable = zwta_hk1 var:zwta_hk1 <= var:zwta_cut }
+		clear_variable_list = zwta_hl1
+		remove_variable = zwta_hn1
+		remove_variable = zwta_hw1
+		remove_variable = zwta_hy1
+		remove_variable = zwta_hm1
+		remove_variable = zwta_hk1
+	}
+	if = {
+		limit = { has_variable = zwta_hk2 var:zwta_hk2 <= var:zwta_cut }
+		clear_variable_list = zwta_hl2
+		remove_variable = zwta_hn2
+		remove_variable = zwta_hw2
+		remove_variable = zwta_hy2
+		remove_variable = zwta_hm2
+		remove_variable = zwta_hk2
+	}
+	if = {
+		limit = { has_variable = zwta_hk3 var:zwta_hk3 <= var:zwta_cut }
+		clear_variable_list = zwta_hl3
+		remove_variable = zwta_hn3
+		remove_variable = zwta_hw3
+		remove_variable = zwta_hy3
+		remove_variable = zwta_hm3
+		remove_variable = zwta_hk3
+	}
+	if = {
+		limit = { has_variable = zwta_hk4 var:zwta_hk4 <= var:zwta_cut }
+		clear_variable_list = zwta_hl4
+		remove_variable = zwta_hn4
+		remove_variable = zwta_hw4
+		remove_variable = zwta_hy4
+		remove_variable = zwta_hm4
+		remove_variable = zwta_hk4
+	}
+	if = {
+		limit = { has_variable = zwta_hk5 var:zwta_hk5 <= var:zwta_cut }
+		clear_variable_list = zwta_hl5
+		remove_variable = zwta_hn5
+		remove_variable = zwta_hw5
+		remove_variable = zwta_hy5
+		remove_variable = zwta_hm5
+		remove_variable = zwta_hk5
+	}
+	if = {
+		limit = { has_variable = zwta_hk6 var:zwta_hk6 <= var:zwta_cut }
+		clear_variable_list = zwta_hl6
+		remove_variable = zwta_hn6
+		remove_variable = zwta_hw6
+		remove_variable = zwta_hy6
+		remove_variable = zwta_hm6
+		remove_variable = zwta_hk6
+	}
+	if = {
+		limit = { has_variable = zwta_hk7 var:zwta_hk7 <= var:zwta_cut }
+		clear_variable_list = zwta_hl7
+		remove_variable = zwta_hn7
+		remove_variable = zwta_hw7
+		remove_variable = zwta_hy7
+		remove_variable = zwta_hm7
+		remove_variable = zwta_hk7
+	}
+	if = {
+		limit = { has_variable = zwta_hk8 var:zwta_hk8 <= var:zwta_cut }
+		clear_variable_list = zwta_hl8
+		remove_variable = zwta_hn8
+		remove_variable = zwta_hw8
+		remove_variable = zwta_hy8
+		remove_variable = zwta_hm8
+		remove_variable = zwta_hk8
+	}
+	if = {
+		limit = { has_variable = zwta_hk9 var:zwta_hk9 <= var:zwta_cut }
+		clear_variable_list = zwta_hl9
+		remove_variable = zwta_hn9
+		remove_variable = zwta_hw9
+		remove_variable = zwta_hy9
+		remove_variable = zwta_hm9
+		remove_variable = zwta_hk9
+	}
+	if = {
+		limit = { has_variable = zwta_hk10 var:zwta_hk10 <= var:zwta_cut }
+		clear_variable_list = zwta_hl10
+		remove_variable = zwta_hn10
+		remove_variable = zwta_hw10
+		remove_variable = zwta_hy10
+		remove_variable = zwta_hm10
+		remove_variable = zwta_hk10
+	}
+	if = {
+		limit = { has_variable = zwta_hk11 var:zwta_hk11 <= var:zwta_cut }
+		clear_variable_list = zwta_hl11
+		remove_variable = zwta_hn11
+		remove_variable = zwta_hw11
+		remove_variable = zwta_hy11
+		remove_variable = zwta_hm11
+		remove_variable = zwta_hk11
+	}
+	if = {
+		limit = { has_variable = zwta_hk12 var:zwta_hk12 <= var:zwta_cut }
+		clear_variable_list = zwta_hl12
+		remove_variable = zwta_hn12
+		remove_variable = zwta_hw12
+		remove_variable = zwta_hy12
+		remove_variable = zwta_hm12
+		remove_variable = zwta_hk12
+	}
 }

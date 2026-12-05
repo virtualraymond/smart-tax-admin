@@ -122,6 +122,37 @@ zwta_pick_cap_25 = {
 	effect = { set_variable = { name = zwta_capset value = 25 } }
 }
 
+# v0.2 switches. Scope = the player.
+zwta_pick_tax_0 = {
+	scope = country
+	effect = { set_variable = { name = zwta_taxset value = 0 } }
+}
+
+zwta_pick_tax_1 = {
+	scope = country
+	effect = { set_variable = { name = zwta_taxset value = 1 } }
+}
+
+zwta_pick_bur_0 = {
+	scope = country
+	effect = { set_variable = { name = zwta_burset value = 0 } }
+}
+
+zwta_pick_bur_1 = {
+	scope = country
+	effect = { set_variable = { name = zwta_burset value = 1 } }
+}
+
+zwta_pick_act_0 = {
+	scope = country
+	effect = { set_variable = { name = zwta_bldset value = 0 } }
+}
+
+zwta_pick_act_1 = {
+	scope = country
+	effect = { set_variable = { name = zwta_bldset value = 1 } }
+}
+
 # Adds the journal entry once. Scope = the player.
 zwta_boot = {
 	scope = country
