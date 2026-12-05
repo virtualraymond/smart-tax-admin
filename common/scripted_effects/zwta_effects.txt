@@ -286,7 +286,7 @@ zwta_decide = {
 	set_variable = { name = zwta_bnew value = 0 }
 	# 1) Bureaucracy first (Raymond: a negative balance overrides everything, even at a loss): if the
 	# balance after everything on the way is still below 0, add levels where a point of bureaucracy is
-	# cheapest (taxes it brings back count), at most 3 per state a month.
+	# cheapest (taxes it brings back count). No per-state limit (Raymond, 5 Dec): all in the cheapest.
 	set_variable = { name = zwta_proj value = { value = var:zwta_bal add = var:zwta_bpend add = var:zwta_bnew } }
 	if = {
 		limit = {
@@ -308,7 +308,7 @@ zwta_decide = {
 						var:zwta_q < 1
 					}
 				}
-				set_variable = { name = zwta_qb value = { value = root.var:zwta_proj multiply = -1 divide = var:zwta_bpl ceiling = yes max = 3 max = root.var:zwta_left min = 0 } }
+				set_variable = { name = zwta_qb value = { value = root.var:zwta_proj multiply = -1 divide = var:zwta_bpl ceiling = yes max = root.var:zwta_left min = 0 } }
 				root = {
 					change_variable = { name = zwta_left subtract = prev.var:zwta_qb }
 					change_variable = { name = zwta_nqb add = prev.var:zwta_qb }
