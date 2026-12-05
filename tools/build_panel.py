@@ -3,7 +3,7 @@ BUILD = sys.argv[2]
 def chip(label, sgui, cond, tip):
     return f'''			button = {{
 				using = default_button
-				size = {{ 120 30 }}
+				size = {{ 95 30 }}
 				down = "{cond}"
 				tooltip = "{tip}"
 				onclick = "[GetScriptedGui('{sgui}').Execute(GuiScope.SetRoot(GetPlayer.MakeScope).End)]"
@@ -32,24 +32,30 @@ flowcontainer = {{
 	textbox = {{
 		autoresize = yes
 		align = nobaseline
-		raw_text = "#header Tax Offices#!  #gray {BUILD}#!"
+		raw_text = "#header Tax Offices#!  #grey {BUILD}#!"
 	}}
 	flowcontainer = {{
 		direction = horizontal
 		spacing = 6
 		margin_left = 12
-		textbox = {{ size = {{ 110 30 }} align = left|nobaseline raw_text = "Mode:" }}
+		textbox = {{ size = {{ 140 30 }} align = left|nobaseline raw_text = "Mode:" }}
 {chr(10).join(chip(l, f"zwta_pick_mode_{n}", eqv("zwta_mode_v", n), t) for l,n,t in modes)}
 	}}
 	flowcontainer = {{
 		direction = horizontal
 		spacing = 6
 		margin_left = 12
-		textbox = {{ size = {{ 110 30 }} align = left|nobaseline raw_text = "Most per month:" }}
+		textbox = {{ size = {{ 140 30 }} align = left|nobaseline raw_text = "Most per month:" }}
 {chr(10).join(chip(str(n), f"zwta_pick_cap_{n}", eqv("zwta_capm_v", n), "zwta_tt_cap") for n in caps)}
+	}}
+	flowcontainer = {{
+		direction = horizontal
+		spacing = 6
+		margin_left = 12
+		textbox = {{ size = {{ 140 30 }} align = left|nobaseline raw_text = "" }}
 		button = {{
 			using = default_button
-			size = {{ 120 30 }}
+			size = {{ 95 30 }}
 			tooltip = "zwta_tt_now"
 			enabled = "[Not({P}('zwta_scan').IsSet)]"
 			onclick = "[GetScriptedGui('zwta_now').Execute(GuiScope.SetRoot(GetPlayer.MakeScope).End)]"
@@ -80,7 +86,7 @@ flowcontainer = {{
 	textbox = {{
 		visible = "[{P}('zwta_checked').IsSet]"
 		autoresize = yes
-		max_width = 560
+		max_width = 470
 		multiline = yes
 		margin_left = 12
 		align = nobaseline
@@ -89,7 +95,7 @@ flowcontainer = {{
 	textbox = {{
 		visible = "[And({P}('zwta_checked').IsSet, GreaterThan_CFixedPoint({P}('zwta_scsab').GetValue, '(CFixedPoint)0'))]"
 		autoresize = yes
-		max_width = 560
+		max_width = 470
 		multiline = yes
 		margin_left = 12
 		align = nobaseline
@@ -100,7 +106,7 @@ flowcontainer = {{
 		autoresize = yes
 		margin_left = 12
 		align = nobaseline
-		raw_text = "#gray Advise only: nothing is built.#!"
+		raw_text = "#grey Advise only: nothing is built.#!"
 	}}
 
 	# ---- best five states
@@ -115,6 +121,8 @@ flowcontainer = {{
 				direction = vertical
 				textbox = {{
 					autoresize = yes
+					multiline = yes
+					max_width = 470
 					align = nobaseline
 					tooltip = "zwta_tt_state"
 					visible = "[GreaterThan_CFixedPoint({SV}('zwta_net').GetValue, '(CFixedPoint)0')]"
@@ -122,6 +130,8 @@ flowcontainer = {{
 				}}
 				textbox = {{
 					autoresize = yes
+					multiline = yes
+					max_width = 470
 					align = nobaseline
 					tooltip = "zwta_tt_state"
 					visible = "[Not(GreaterThan_CFixedPoint({SV}('zwta_net').GetValue, '(CFixedPoint)0'))]"
@@ -131,43 +141,55 @@ flowcontainer = {{
 					autoresize = yes
 					align = nobaseline
 					margin_left = 16
+					multiline = yes
+					max_width = 450
 					visible = "[GreaterThan_CFixedPoint({SV}('zwta_q').GetValue, '(CFixedPoint)0')]"
-					raw_text = "#gray Queued #v [{SV}('zwta_q').GetValue|0]#! levels this month.#!"
+					raw_text = "#grey Queued #v [{SV}('zwta_q').GetValue|0]#! levels this month.#!"
 				}}
 				textbox = {{
 					autoresize = yes
 					align = nobaseline
 					margin_left = 16
+					multiline = yes
+					max_width = 450
 					visible = "[EqualTo_CFixedPoint({SV}('zwta_why').GetValue, '(CFixedPoint)3')]"
-					raw_text = "#gray Waiting: its admin building is under 80% staffed, so more levels would sit empty.#!"
+					raw_text = "#grey Waiting: its admin building is under 80% staffed, so more levels would sit empty.#!"
 				}}
 				textbox = {{
 					autoresize = yes
 					align = nobaseline
 					margin_left = 16
+					multiline = yes
+					max_width = 450
 					visible = "[EqualTo_CFixedPoint({SV}('zwta_why').GetValue, '(CFixedPoint)4')]"
-					raw_text = "#gray Levels already on the way close the gap.#!"
+					raw_text = "#grey Levels already on the way close the gap.#!"
 				}}
 				textbox = {{
 					autoresize = yes
 					align = nobaseline
 					margin_left = 16
+					multiline = yes
+					max_width = 450
 					visible = "[EqualTo_CFixedPoint({SV}('zwta_why').GetValue, '(CFixedPoint)5')]"
-					raw_text = "#gray No cost data yet (no staffed admin building anywhere).#!"
+					raw_text = "#grey No cost data yet (no staffed admin building anywhere).#!"
 				}}
 				textbox = {{
 					autoresize = yes
 					align = nobaseline
 					margin_left = 16
+					multiline = yes
+					max_width = 450
 					visible = "[EqualTo_CFixedPoint({SV}('zwta_why').GetValue, '(CFixedPoint)6')]"
-					raw_text = "#gray Needs the Bureaucracy technology.#!"
+					raw_text = "#grey Needs the Bureaucracy technology.#!"
 				}}
 				textbox = {{
 					autoresize = yes
 					align = nobaseline
 					margin_left = 16
+					multiline = yes
+					max_width = 450
 					visible = "[EqualTo_CFixedPoint({SV}('zwta_why').GetValue, '(CFixedPoint)7')]"
-					raw_text = "#gray No uncollected taxes here.#!"
+					raw_text = "#grey No uncollected taxes here.#!"
 				}}
 			}}
 		}}
@@ -176,7 +198,7 @@ flowcontainer = {{
 		autoresize = yes
 		margin_left = 12
 		align = nobaseline
-		raw_text = "#gray (hover a state for the full numbers)#!"
+		raw_text = "#grey (hover a state for the full numbers)#!"
 		visible = "[{P}('zwta_checked').IsSet]"
 	}}
 }}

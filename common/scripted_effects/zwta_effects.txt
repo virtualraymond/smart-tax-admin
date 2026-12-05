@@ -188,11 +188,14 @@ zwta_decide = {
 	}
 	# Ranked list for the panel: best five by net gain per level.
 	clear_variable_list = zwta_rank
-	ordered_scope_state = {
-		limit = { has_variable = zwta_rep has_variable = zwta_net }
-		order_by = var:zwta_net
-		max = 5
-		root = { add_to_variable_list = { name = zwta_rank target = prev } }
+	if = {
+		limit = { var:zwta_nshort >= 1 }
+		ordered_scope_state = {
+			limit = { has_variable = zwta_rep has_variable = zwta_net }
+			order_by = var:zwta_net
+			max = { value = root.var:zwta_nshort max = 5 }
+			root = { add_to_variable_list = { name = zwta_rank target = prev } }
+		}
 	}
 	# Queue, best first, in Build mode only, never while SCSAB's own "admin for tax" is on.
 	set_variable = { name = zwta_left value = zwta_capm_v }
@@ -201,11 +204,12 @@ zwta_decide = {
 			has_variable = zwta_set
 			var:zwta_set = 2
 			var:zwta_scsab = 0
+			var:zwta_nok >= 1
 		}
 		ordered_scope_state = {
 			limit = { has_variable = zwta_why var:zwta_why = 1 }
 			order_by = var:zwta_net
-			max = 100
+			max = root.var:zwta_nok
 			if = {
 				limit = { root.var:zwta_left >= 1 }
 				set_variable = { name = zwta_q value = { value = var:zwta_n max = root.var:zwta_left } }

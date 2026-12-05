@@ -11,16 +11,16 @@ flowcontainer = {
 	textbox = {
 		autoresize = yes
 		align = nobaseline
-		raw_text = "#header Tax Offices#!  #gray v0.1.2 5 Dec 21:05#!"
+		raw_text = "#header Tax Offices#!  #grey v0.1.3 5 Dec 21:15#!"
 	}
 	flowcontainer = {
 		direction = horizontal
 		spacing = 6
 		margin_left = 12
-		textbox = { size = { 110 30 } align = left|nobaseline raw_text = "Mode:" }
+		textbox = { size = { 140 30 } align = left|nobaseline raw_text = "Mode:" }
 			button = {
 				using = default_button
-				size = { 120 30 }
+				size = { 95 30 }
 				down = "[EqualTo_CFixedPoint(GetPlayer.MakeScope.ScriptValue('zwta_mode_v'), '(CFixedPoint)0')]"
 				tooltip = "zwta_tt_mode0"
 				onclick = "[GetScriptedGui('zwta_pick_mode_0').Execute(GuiScope.SetRoot(GetPlayer.MakeScope).End)]"
@@ -33,7 +33,7 @@ flowcontainer = {
 			}
 			button = {
 				using = default_button
-				size = { 120 30 }
+				size = { 95 30 }
 				down = "[EqualTo_CFixedPoint(GetPlayer.MakeScope.ScriptValue('zwta_mode_v'), '(CFixedPoint)1')]"
 				tooltip = "zwta_tt_mode1"
 				onclick = "[GetScriptedGui('zwta_pick_mode_1').Execute(GuiScope.SetRoot(GetPlayer.MakeScope).End)]"
@@ -46,7 +46,7 @@ flowcontainer = {
 			}
 			button = {
 				using = default_button
-				size = { 120 30 }
+				size = { 95 30 }
 				down = "[EqualTo_CFixedPoint(GetPlayer.MakeScope.ScriptValue('zwta_mode_v'), '(CFixedPoint)2')]"
 				tooltip = "zwta_tt_mode2"
 				onclick = "[GetScriptedGui('zwta_pick_mode_2').Execute(GuiScope.SetRoot(GetPlayer.MakeScope).End)]"
@@ -62,10 +62,10 @@ flowcontainer = {
 		direction = horizontal
 		spacing = 6
 		margin_left = 12
-		textbox = { size = { 110 30 } align = left|nobaseline raw_text = "Most per month:" }
+		textbox = { size = { 140 30 } align = left|nobaseline raw_text = "Most per month:" }
 			button = {
 				using = default_button
-				size = { 120 30 }
+				size = { 95 30 }
 				down = "[EqualTo_CFixedPoint(GetPlayer.MakeScope.ScriptValue('zwta_capm_v'), '(CFixedPoint)5')]"
 				tooltip = "zwta_tt_cap"
 				onclick = "[GetScriptedGui('zwta_pick_cap_5').Execute(GuiScope.SetRoot(GetPlayer.MakeScope).End)]"
@@ -78,7 +78,7 @@ flowcontainer = {
 			}
 			button = {
 				using = default_button
-				size = { 120 30 }
+				size = { 95 30 }
 				down = "[EqualTo_CFixedPoint(GetPlayer.MakeScope.ScriptValue('zwta_capm_v'), '(CFixedPoint)10')]"
 				tooltip = "zwta_tt_cap"
 				onclick = "[GetScriptedGui('zwta_pick_cap_10').Execute(GuiScope.SetRoot(GetPlayer.MakeScope).End)]"
@@ -91,7 +91,7 @@ flowcontainer = {
 			}
 			button = {
 				using = default_button
-				size = { 120 30 }
+				size = { 95 30 }
 				down = "[EqualTo_CFixedPoint(GetPlayer.MakeScope.ScriptValue('zwta_capm_v'), '(CFixedPoint)25')]"
 				tooltip = "zwta_tt_cap"
 				onclick = "[GetScriptedGui('zwta_pick_cap_25').Execute(GuiScope.SetRoot(GetPlayer.MakeScope).End)]"
@@ -102,9 +102,15 @@ flowcontainer = {
 					raw_text = "25"
 				}
 			}
+	}
+	flowcontainer = {
+		direction = horizontal
+		spacing = 6
+		margin_left = 12
+		textbox = { size = { 140 30 } align = left|nobaseline raw_text = "" }
 		button = {
 			using = default_button
-			size = { 120 30 }
+			size = { 95 30 }
 			tooltip = "zwta_tt_now"
 			enabled = "[Not(GetPlayer.MakeScope.Var('zwta_scan').IsSet)]"
 			onclick = "[GetScriptedGui('zwta_now').Execute(GuiScope.SetRoot(GetPlayer.MakeScope).End)]"
@@ -135,7 +141,7 @@ flowcontainer = {
 	textbox = {
 		visible = "[GetPlayer.MakeScope.Var('zwta_checked').IsSet]"
 		autoresize = yes
-		max_width = 560
+		max_width = 470
 		multiline = yes
 		margin_left = 12
 		align = nobaseline
@@ -144,7 +150,7 @@ flowcontainer = {
 	textbox = {
 		visible = "[And(GetPlayer.MakeScope.Var('zwta_checked').IsSet, GreaterThan_CFixedPoint(GetPlayer.MakeScope.Var('zwta_scsab').GetValue, '(CFixedPoint)0'))]"
 		autoresize = yes
-		max_width = 560
+		max_width = 470
 		multiline = yes
 		margin_left = 12
 		align = nobaseline
@@ -155,7 +161,7 @@ flowcontainer = {
 		autoresize = yes
 		margin_left = 12
 		align = nobaseline
-		raw_text = "#gray Advise only: nothing is built.#!"
+		raw_text = "#grey Advise only: nothing is built.#!"
 	}
 
 	# ---- best five states
@@ -170,6 +176,8 @@ flowcontainer = {
 				direction = vertical
 				textbox = {
 					autoresize = yes
+					multiline = yes
+					max_width = 470
 					align = nobaseline
 					tooltip = "zwta_tt_state"
 					visible = "[GreaterThan_CFixedPoint(State.MakeScope.Var('zwta_net').GetValue, '(CFixedPoint)0')]"
@@ -177,6 +185,8 @@ flowcontainer = {
 				}
 				textbox = {
 					autoresize = yes
+					multiline = yes
+					max_width = 470
 					align = nobaseline
 					tooltip = "zwta_tt_state"
 					visible = "[Not(GreaterThan_CFixedPoint(State.MakeScope.Var('zwta_net').GetValue, '(CFixedPoint)0'))]"
@@ -186,43 +196,55 @@ flowcontainer = {
 					autoresize = yes
 					align = nobaseline
 					margin_left = 16
+					multiline = yes
+					max_width = 450
 					visible = "[GreaterThan_CFixedPoint(State.MakeScope.Var('zwta_q').GetValue, '(CFixedPoint)0')]"
-					raw_text = "#gray Queued #v [State.MakeScope.Var('zwta_q').GetValue|0]#! levels this month.#!"
+					raw_text = "#grey Queued #v [State.MakeScope.Var('zwta_q').GetValue|0]#! levels this month.#!"
 				}
 				textbox = {
 					autoresize = yes
 					align = nobaseline
 					margin_left = 16
+					multiline = yes
+					max_width = 450
 					visible = "[EqualTo_CFixedPoint(State.MakeScope.Var('zwta_why').GetValue, '(CFixedPoint)3')]"
-					raw_text = "#gray Waiting: its admin building is under 80% staffed, so more levels would sit empty.#!"
+					raw_text = "#grey Waiting: its admin building is under 80% staffed, so more levels would sit empty.#!"
 				}
 				textbox = {
 					autoresize = yes
 					align = nobaseline
 					margin_left = 16
+					multiline = yes
+					max_width = 450
 					visible = "[EqualTo_CFixedPoint(State.MakeScope.Var('zwta_why').GetValue, '(CFixedPoint)4')]"
-					raw_text = "#gray Levels already on the way close the gap.#!"
+					raw_text = "#grey Levels already on the way close the gap.#!"
 				}
 				textbox = {
 					autoresize = yes
 					align = nobaseline
 					margin_left = 16
+					multiline = yes
+					max_width = 450
 					visible = "[EqualTo_CFixedPoint(State.MakeScope.Var('zwta_why').GetValue, '(CFixedPoint)5')]"
-					raw_text = "#gray No cost data yet (no staffed admin building anywhere).#!"
+					raw_text = "#grey No cost data yet (no staffed admin building anywhere).#!"
 				}
 				textbox = {
 					autoresize = yes
 					align = nobaseline
 					margin_left = 16
+					multiline = yes
+					max_width = 450
 					visible = "[EqualTo_CFixedPoint(State.MakeScope.Var('zwta_why').GetValue, '(CFixedPoint)6')]"
-					raw_text = "#gray Needs the Bureaucracy technology.#!"
+					raw_text = "#grey Needs the Bureaucracy technology.#!"
 				}
 				textbox = {
 					autoresize = yes
 					align = nobaseline
 					margin_left = 16
+					multiline = yes
+					max_width = 450
 					visible = "[EqualTo_CFixedPoint(State.MakeScope.Var('zwta_why').GetValue, '(CFixedPoint)7')]"
-					raw_text = "#gray No uncollected taxes here.#!"
+					raw_text = "#grey No uncollected taxes here.#!"
 				}
 			}
 		}
@@ -231,7 +253,7 @@ flowcontainer = {
 		autoresize = yes
 		margin_left = 12
 		align = nobaseline
-		raw_text = "#gray (hover a state for the full numbers)#!"
+		raw_text = "#grey (hover a state for the full numbers)#!"
 		visible = "[GetPlayer.MakeScope.Var('zwta_checked').IsSet]"
 	}
 }
