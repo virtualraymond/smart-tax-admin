@@ -63,6 +63,8 @@ zwta_arep = {
 			set_variable = { name = zwta_ax value = scope:ax }
 			set_variable = { name = zwta_atx value = scope:atx }
 			set_variable = { name = zwta_arep value = 1 }
+			# v0.2.6: count admin reports (log only). Guarded: a scan opened by an older version has no counter.
+			owner = { if = { limit = { has_variable = zwta_narep } change_variable = { name = zwta_narep add = 1 } } }
 		}
 	}
 }

@@ -1,3 +1,5 @@
+# OLD COPY (v0.1-v0.2.4 era, partly edited). Not loaded by the game and not the source:
+# the live file is gui/zwta_hud.gui. Kept for history only.
 
 		# ---- zwta: boot worker: adds the "Tax Offices" journal entry once (journal entries are not
 		# active by themselves). Exists only while the player lacks it.

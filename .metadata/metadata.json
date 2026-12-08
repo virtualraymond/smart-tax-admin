@@ -1,7 +1,7 @@
 {
   "name": "Smart Tax Administration",
   "id": "raymond.smart_tax_admin",
-  "version": "0.1.0",
+  "version": "0.2.6",
   "supported_game_version": "1.15.*",
   "short_description": "Builds Government Administration only where the extra taxes beat its weekly cost.",
   "tags": ["Utilities"],
