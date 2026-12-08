@@ -31,7 +31,7 @@ widget = {
 
 		# ---- zwta: Smart Tax Administration workers (invisible, 1x1) ----
 		# Exist only while the player variable zwta_scan is set (from the monthly pulse or "Check now"
-		# until zwta_close, 3 real seconds). Only one instance of this type is visible at a time.
+		# until zwta_close, 0.5 real seconds since v0.2.5). Only one instance of this type is visible at a time.
 		flowcontainer = {
 			direction = vertical
 			ignoreinvisible = yes
@@ -41,13 +41,13 @@ widget = {
 					direction = vertical
 					ignoreinvisible = yes
 
-					# close: decide after 3 real seconds
+					# close: decide after 0.5 real seconds (v0.2.5; reports fire after 0.05 s)
 					widget = {
 						size = { 1 1 }
 						state = {
 							name = zwta_close_go
 							trigger_on_create = yes
-							duration = 3
+							duration = 0.5
 							on_finish = "[GetScriptedGui('zwta_close').Execute(GuiScope.SetRoot(GetPlayer.MakeScope).AddScope('tot', MakeScopeValue(GetPlayer.GetUnrealizedTaxesFromUncollected)).End)]"
 						}
 					}
@@ -104,10 +104,10 @@ widget = {
 									}
 								}
 
-								# the state's admin building (any state, for the country average cost)
+								# the state's admin building (any state, for the country average cost); v0.2.5: states without one are skipped
 								flowcontainer = {
 									direction = vertical
-									datamodel = "[DataModelRepeatedItem(Select_int32(Not(State.MakeScope.Var('zwta_arep').IsSet), '(int32)1', '(int32)0'))]"
+									datamodel = "[DataModelRepeatedItem(Select_int32(And(Not(State.MakeScope.Var('zwta_arep').IsSet), Not(State.MakeScope.Var('zwta_noadm').IsSet)), '(int32)1', '(int32)0'))]"
 									item = {
 										flowcontainer = {
 											direction = vertical

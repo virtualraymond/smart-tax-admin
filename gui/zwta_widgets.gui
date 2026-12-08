@@ -18,7 +18,7 @@ flowcontainer = {
 		align = left|nobaseline
 		raw_text = "#header Government Administration Auto Builder#!"
 	}
-	textbox = { autoresize = yes margin_left = 12 align = left|nobaseline using = fontsize_small raw_text = "#grey v0.2.4 · 5 Dec#!" }
+	textbox = { autoresize = yes margin_left = 12 align = left|nobaseline using = fontsize_small raw_text = "#grey v0.2.5 · 8 Dec#!" }
 
 	flowcontainer = {
 		direction = horizontal
