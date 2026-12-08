@@ -1,6 +1,5 @@
 import sys
-sys.exit("STALE: this is the v0.1 panel generator. Running it would overwrite the approved v0.2 panel.
-"
+sys.exit("STALE: this is the v0.1 panel generator; running it would overwrite the approved v0.2 panel. "
          "gui/zwta_widgets.gui and gui/zwta_hud.gui are hand-edited source now (see README.md).")
 BUILD = sys.argv[2]
 def chip(label, sgui, cond, tip):
